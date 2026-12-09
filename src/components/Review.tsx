@@ -6,6 +6,7 @@ import { Engine } from '../lib/engine'
 import { LABELS, reviewGame, type GameReview, type Label } from '../lib/review'
 import { addDrillsFromReview } from '../lib/drills'
 import { fetchStoredReview } from '../lib/api'
+import { clockAt, formatClock, formatTimeControl, parseClocks, timeUsed } from '../lib/clock'
 
 /** `stored` loads the server's deep review instead of running Stockfish in the browser. */
 type Props = { game: GameSummary; stored?: boolean; onBack: () => void; onPractice: () => void }
@@ -96,6 +97,9 @@ export function Review({ game, stored = false, onBack, onPractice }: Props) {
   }
 
   const move = ply >= 0 ? review.moves[ply] : null
+  const clocks = parseClocks(game.pgn, review.moves.length)
+  const top = game.userColor === 'white' ? 'b' : 'w'
+  const bottom = top === 'w' ? 'b' : 'w'
   const fen = move ? move.fenAfter : review.startFen
   const info = move ? LABELS[move.label] : null
   const showBest = move && !['best', 'brilliant', 'great', 'forced', 'book'].includes(move.label)
@@ -114,7 +118,7 @@ export function Review({ game, stored = false, onBack, onPractice }: Props) {
   return (
     <div className="review">
       <div className="review-board">
-        <PlayerBar name={game.userColor === 'white' ? black : white} rating={game.userColor === 'white' ? game.black.rating : game.white.rating} />
+        <PlayerBar name={game.userColor === 'white' ? black : white} rating={game.userColor === 'white' ? game.black.rating : game.white.rating} clock={clocks ? clockAt(clocks, top, ply) : undefined} />
         <Board
           fen={fen}
           orientation={game.userColor}
@@ -122,7 +126,7 @@ export function Review({ game, stored = false, onBack, onPractice }: Props) {
           arrows={arrows}
           squareStyles={squareStyles}
         />
-        <PlayerBar name={game.userColor === 'white' ? white : black} rating={game.userColor === 'white' ? game.white.rating : game.black.rating} />
+        <PlayerBar name={game.userColor === 'white' ? white : black} rating={game.userColor === 'white' ? game.white.rating : game.black.rating} clock={clocks ? clockAt(clocks, bottom, ply) : undefined} />
         <div className="nav">
           <button onClick={() => setPly(-1)} aria-label="Start">⏮</button>
           <button onClick={() => setPly((p) => Math.max(-1, p - 1))} aria-label="Previous move">◀</button>
@@ -134,6 +138,12 @@ export function Review({ game, stored = false, onBack, onPractice }: Props) {
       <aside className="panel review-side">
         <button className="link" onClick={onBack}>← All games</button>
         {review.opening && <p className="opening">{review.opening}</p>}
+        {clocks && (
+          <p className="opening">
+            {formatTimeControl(clocks)} · game took {formatClock(clocks.spent.reduce((a, b) => a + b, 0))} · {white}{' '}
+            used {formatClock(timeUsed(clocks, 'w'))}, {black} used {formatClock(timeUsed(clocks, 'b'))}
+          </p>
+        )}
 
         <div className="accuracy">
           <div>
@@ -156,6 +166,7 @@ export function Review({ game, stored = false, onBack, onPractice }: Props) {
                 <span className="badge" style={{ background: info.color }}>{info.symbol}</span>
                 <strong>{move.san}</strong> is {info.name.toLowerCase() === 'excellent' ? 'an' : 'a'}{' '}
                 <span style={{ color: info.color }}>{info.name.toLowerCase()}</span> move
+                {clocks && <span className="muted"> · took {formatClock(clocks.spent[ply], true)}</span>}
               </p>
               {showBest && (
                 <p className="muted">
@@ -194,6 +205,7 @@ export function Review({ game, stored = false, onBack, onPractice }: Props) {
                     {!['best', 'excellent', 'good', 'forced'].includes(review.moves[p].label) && (
                       <span style={{ color: LABELS[review.moves[p].label].color }}> {LABELS[review.moves[p].label].symbol}</span>
                     )}
+                    {clocks && <small className="move-time">{formatClock(clocks.spent[p], true)}</small>}
                   </button>
                 ) : (
                   <span key={p} />
@@ -216,10 +228,13 @@ export function Review({ game, stored = false, onBack, onPractice }: Props) {
   )
 }
 
-function PlayerBar({ name, rating }: { name: string; rating: number }) {
+function PlayerBar({ name, rating, clock }: { name: string; rating: number; clock?: number }) {
   return (
     <div className="player">
-      <strong>{name}</strong> {rating > 0 && <span className="muted">({rating})</span>}
+      <span>
+        <strong>{name}</strong> {rating > 0 && <span className="muted">({rating})</span>}
+      </span>
+      {clock !== undefined && <span className="clock">{formatClock(clock)}</span>}
     </div>
   )
 }

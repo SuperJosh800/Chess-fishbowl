@@ -106,12 +106,26 @@ export function watchedUsernames() {
   )
 }
 
-/** Queues a game unless it is already known. Returns true when it was new. */
+/** Only games that ended within this many days get auto-reviewed by the server. */
+export const MAX_AGE_DAYS = Number(process.env.MAX_AGE_DAYS ?? 3)
+/** Unix seconds; games that ended before this are too old for the server. */
+const cutoff = () => Math.floor(Date.now() / 1000) - MAX_AGE_DAYS * 86_400
+
+/**
+ * Queues a game unless it is already known or too old. Returns true when it was new.
+ * Older games can still be reviewed in the browser from the normal game search.
+ */
 export function queueGame(username: string, game: GameSummary) {
+  if (game.endTime < cutoff()) return false
   const result = db
     .prepare(`INSERT OR IGNORE INTO games (url, username, end_time, summary, status) VALUES (?, ?, ?, ?, 'queued')`)
     .run(game.url, username, game.endTime, JSON.stringify(game))
   return result.changes > 0
+}
+
+/** Drops queued games that aged past the limit before the server reached them. */
+export function dropStaleQueued() {
+  db.prepare(`DELETE FROM games WHERE status = 'queued' AND end_time < ?`).run(cutoff())
 }
 
 export function gamesFor(username: string) {
@@ -132,11 +146,11 @@ export function nextQueued() {
   return db
     .prepare(
       `SELECT g.*, (SELECT MAX(u.depth) FROM users u WHERE u.chess_username = g.username) AS depth
-       FROM games g WHERE g.status = 'queued'
+       FROM games g WHERE g.status = 'queued' AND g.end_time >= ?
          AND g.username IN (SELECT chess_username FROM users)
        ORDER BY g.end_time DESC LIMIT 1`,
     )
-    .get() as (GameRow & { depth: number }) | undefined
+    .get(cutoff()) as (GameRow & { depth: number }) | undefined
 }
 
 export function setStatus(

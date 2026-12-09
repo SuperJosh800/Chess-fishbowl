@@ -63,8 +63,8 @@ export function MyGames({ username, depth, onPick, onChangeAccount }: Props) {
       </div>
       {checkNote && <p className="muted small">{checkNote}</p>}
       <p className="muted small">
-        Auto-reviewed for <strong>{username}</strong> on the server at depth {depth}. New games appear within about 10
-        minutes. Open one before the server gets to it and your browser reviews it instead.{' '}
+        Auto-reviewed for <strong>{username}</strong> on the server at depth {depth}. Games from the last 3 days appear within about
+        10 minutes. Open one before the server gets to it and your browser reviews it instead.{' '}
         <button className="link inline" onClick={onChangeAccount}>Change account</button>
       </p>
       {error && <p className="error">{error}</p>}

@@ -1,0 +1,10 @@
+# Runs on the home server. deploy/update.sh keeps it on the latest image from GitHub.
+services:
+  chess:
+    image: ghcr.io/superjosh800/chess-fishbowl:latest
+    restart: unless-stopped
+    # Only reachable from the machine itself; Cloudflare Tunnel exposes it as chess.whosgaff.uk.
+    ports:
+      - 127.0.0.1:8090:80
+    cpus: 0.5
+    mem_limit: 128m

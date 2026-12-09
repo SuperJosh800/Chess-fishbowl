@@ -251,3 +251,4 @@ h2 { margin: 8px 0; font-size: 1.15rem; }
 .link.inline { display: inline; align-self: auto; text-decoration: underline; font-size: inherit; }
 .my-games-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .my-games-head h2 { margin: 0; }
+.admin h3 { margin: 20px 0 8px; font-size: 1rem; }

@@ -64,7 +64,7 @@ async function main() {
     setStatus(game.url, 'analysing')
     try {
       const review = await reviewGame(pgn, engine, () => {}, game.depth)
-      setStatus(game.url, 'done', { review: JSON.stringify(review) })
+      setStatus(game.url, 'done', { review: JSON.stringify(review), durationMs: Date.now() - started, depth: game.depth })
       log(`reviewed ${game.url} for ${game.username} at depth ${game.depth} in ${Math.round((Date.now() - started) / 1000)}s`)
     } catch (err) {
       setStatus(game.url, 'failed', { error: err instanceof Error ? err.message : String(err) })

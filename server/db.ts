@@ -28,6 +28,15 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS games_by_user ON games (username, end_time);
 `)
 
+// Older databases get columns added as features arrive; each ALTER fails harmlessly once it exists.
+for (const column of ['duration_ms INTEGER', 'depth INTEGER']) {
+  try {
+    db.exec(`ALTER TABLE games ADD COLUMN ${column}`)
+  } catch {
+    // Column already exists.
+  }
+}
+
 // Databases created before per-person depth existed get the column added.
 try {
   db.exec('ALTER TABLE users ADD COLUMN depth INTEGER NOT NULL DEFAULT 22')
@@ -61,10 +70,12 @@ export function listUsers() {
     .prepare(
       `SELECT u.email, u.chess_username, u.depth,
          (SELECT COUNT(*) FROM games g WHERE g.username = u.chess_username AND g.status = 'done') AS done,
-         (SELECT COUNT(*) FROM games g WHERE g.username = u.chess_username AND g.status IN ('queued', 'analysing')) AS queued
+         (SELECT COUNT(*) FROM games g WHERE g.username = u.chess_username AND g.status IN ('queued', 'analysing')) AS queued,
+         (SELECT AVG(g.duration_ms) FROM games g WHERE g.username = u.chess_username AND g.status = 'done'
+            AND g.duration_ms IS NOT NULL) AS avg_ms
        FROM users u ORDER BY u.added_at`,
     )
-    .all() as { email: string; chess_username: string; depth: number; done: number; queued: number }[]
+    .all() as { email: string; chess_username: string; depth: number; done: number; queued: number; avg_ms: number | null }[]
 }
 
 /**
@@ -128,11 +139,27 @@ export function nextQueued() {
     .get() as (GameRow & { depth: number }) | undefined
 }
 
-export function setStatus(url: string, status: GameRow['status'], fields: { review?: string; error?: string } = {}) {
-  db.prepare('UPDATE games SET status = ?, review = ?, error = ? WHERE url = ?').run(
+export function setStatus(
+  url: string,
+  status: GameRow['status'],
+  fields: { review?: string; error?: string; durationMs?: number; depth?: number } = {},
+) {
+  db.prepare('UPDATE games SET status = ?, review = ?, error = ?, duration_ms = ?, depth = ? WHERE url = ?').run(
     status,
     fields.review ?? null,
     fields.error ?? null,
+    fields.durationMs ?? null,
+    fields.depth ?? null,
     url,
   )
+}
+
+/** Average server review time per depth, over every finished game that was timed. */
+export function timingByDepth() {
+  return db
+    .prepare(
+      `SELECT depth, COUNT(*) AS games, AVG(duration_ms) AS avg_ms FROM games
+       WHERE status = 'done' AND duration_ms IS NOT NULL GROUP BY depth ORDER BY depth`,
+    )
+    .all() as { depth: number; games: number; avg_ms: number }[]
 }

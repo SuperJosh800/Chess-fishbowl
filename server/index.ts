@@ -4,7 +4,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { createPublicKey, verify, type KeyObject } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { extname, join, normalize } from 'node:path'
-import { ADMIN_EMAIL, DEFAULT_DEPTH, DEPTHS, gamesFor, getGame, getUser, listUsers, queueGame, removeUser, saveUser, setChessUsername } from './db.ts'
+import { ADMIN_EMAIL, DEFAULT_DEPTH, DEPTHS, gamesFor, getGame, getUser, listUsers, queueGame, removeUser, saveUser, setChessUsername, timingByDepth } from './db.ts'
 import { fetchRecentGames } from '../src/lib/chesscom.ts'
 
 const PORT = Number(process.env.PORT ?? 8080)
@@ -115,6 +115,11 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     if (game.status !== 'done') return json(res, 409, { error: 'Not analysed yet', status: game.status })
     res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'private, max-age=3600' })
     return res.end(game.review)
+  }
+
+  if (url.pathname === '/api/admin/timing') {
+    if (!isAdmin) return json(res, 403, { error: 'Admins only' })
+    return json(res, 200, timingByDepth())
   }
 
   if (url.pathname === '/api/admin/users') {

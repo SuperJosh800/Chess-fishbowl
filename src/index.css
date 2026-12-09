@@ -254,3 +254,7 @@ h2 { margin: 8px 0; font-size: 1.15rem; }
 .my-games-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .my-games-head h2 { margin: 0; }
 .admin h3 { margin: 20px 0 8px; font-size: 1rem; }
+.extension { margin-top: 16px; }
+.extension summary { cursor: pointer; color: var(--muted); }
+.extension ol { padding-left: 20px; line-height: 1.7; }
+.extension a { color: var(--accent); }

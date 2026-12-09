@@ -28,6 +28,12 @@ export type MoveReview = {
   bestUci: string
   bestSan: string
   bestLineSan: string[]
+  /** Engine lines in UCI, used to explain the move: the best line from before it, its score
+   * (White's view), and the opponent's best reply line after it. Missing in reviews stored before
+   * explanations existed. */
+  bestLine?: string[]
+  bestScore?: Score
+  replyLine?: string[]
   /** Win chance (0-100) for the player who moved, before and after the move. */
   winBefore: number
   winAfter: number
@@ -184,6 +190,9 @@ export async function reviewGame(
       bestUci: best.pv[0] ?? uci,
       bestSan: uciToSanLine(move.before, best.pv, 1)[0] ?? move.san,
       bestLineSan: uciToSanLine(move.before, best.pv),
+      bestLine: best.pv.slice(0, 12),
+      bestScore: best.score,
+      replyLine: evals[i + 1][0].pv.slice(0, 12),
       winBefore,
       winAfter,
       label,

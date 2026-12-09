@@ -6,6 +6,7 @@ import { Engine } from '../lib/engine'
 import { LABELS, reviewGame, type GameReview, type Label } from '../lib/review'
 import { addDrillsFromReview } from '../lib/drills'
 import { fetchStoredReview } from '../lib/api'
+import { explainMove } from '../lib/explain'
 import { clockAt, formatClock, formatTimeControl, parseClocks, timeUsed } from '../lib/clock'
 
 /** `stored` loads the server's deep review instead of running Stockfish in the browser. */
@@ -168,6 +169,13 @@ export function Review({ game, stored = false, onBack, onPractice }: Props) {
                 <span style={{ color: info.color }}>{info.name.toLowerCase()}</span> move
                 {clocks && <span className="muted"> · took {formatClock(clocks.spent[ply], true)}</span>}
               </p>
+              {explainMove(move, review.moves[ply - 1]).length > 0 && (
+                <ul className="reasons">
+                  {explainMove(move, review.moves[ply - 1]).map((r) => (
+                    <li key={r}>{r}</li>
+                  ))}
+                </ul>
+              )}
               {showBest && (
                 <p className="muted">
                   Best was <strong>{move.bestSan}</strong>: {move.bestLineSan.join(' ')}

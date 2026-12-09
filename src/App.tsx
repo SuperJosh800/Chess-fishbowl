@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { GameList } from './components/GameList'
 import { MyGames } from './components/MyGames'
+import { ChessAccount } from './components/ChessAccount'
 import { Admin } from './components/Admin'
 import { fetchMe, type Me } from './lib/api'
 import { Review } from './components/Review'
@@ -26,6 +27,7 @@ export default function App() {
   const [view, setView] = useState<View>({ name: 'games' })
   const [theme, setThemeState] = useState(initialTheme)
   const [me, setMe] = useState<Me | null>(null)
+  const [editingAccount, setEditingAccount] = useState(false)
   const due = view.name === 'drills' ? 0 : dueDrills().length
 
   useEffect(() => {
@@ -67,8 +69,24 @@ export default function App() {
       <main>
         {view.name === 'games' && (
           <>
-            {me?.chessUsername && (
-              <MyGames username={me.chessUsername} depth={me.depth ?? 22} onPick={(game) => setView({ name: 'review', game, stored: true })} />
+            {me?.approved && (!me.chessUsername || editingAccount) && (
+              <ChessAccount
+                current={me.chessUsername}
+                onSaved={(next) => {
+                  setMe(next)
+                  setEditingAccount(false)
+                }}
+                onCancel={me.chessUsername ? () => setEditingAccount(false) : undefined}
+              />
+            )}
+            {me?.chessUsername && !editingAccount && (
+              <MyGames
+                key={me.chessUsername}
+                username={me.chessUsername}
+                depth={me.depth ?? 22}
+                onPick={(game, stored) => setView({ name: 'review', game, stored })}
+                onChangeAccount={() => setEditingAccount(true)}
+              />
             )}
             <GameList onPick={(game) => setView({ name: 'review', game })} />
           </>

@@ -3,7 +3,8 @@
 import type { GameSummary } from './chesscom'
 import type { GameReview } from './review'
 
-export type Me = { email: string; isAdmin: boolean; chessUsername: string | null; depth: number | null }
+/** `approved`: the admin turned on auto review for this email. `chessUsername` is null until they add it. */
+export type Me = { email: string; isAdmin: boolean; approved: boolean; chessUsername: string | null; depth: number | null }
 export type ServerGame = GameSummary & { status: 'queued' | 'analysing' | 'done' | 'failed' }
 export type ApprovedUser = { email: string; chess_username: string; depth: number; done: number; queued: number }
 
@@ -28,11 +29,18 @@ export const fetchMyGames = () => call<ServerGame[]>('/api/games')
 export const fetchStoredReview = (url: string) => call<GameReview>(`/api/review?url=${encodeURIComponent(url)}`)
 export const listApproved = () => call<ApprovedUser[]>('/api/admin/users')
 
-export const approveUser = (email: string, chessUsername: string, depth: number) =>
+export const approveUser = (email: string, depth: number) =>
   call<ApprovedUser[]>('/api/admin/users', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ email, chessUsername, depth }),
+    body: JSON.stringify({ email, depth }),
+  })
+
+export const setMyChessUsername = (chessUsername: string) =>
+  call<Me>('/api/me', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ chessUsername }),
   })
 
 export const removeApproved = (email: string) =>

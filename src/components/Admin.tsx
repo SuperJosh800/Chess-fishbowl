@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { approveUser, listApproved, removeApproved, type ApprovedUser } from '../lib/api'
+import { approveUser, fetchTiming, listApproved, removeApproved, type ApprovedUser, type DepthTiming } from '../lib/api'
 
 /** Must match DEPTHS in server/db.ts. Each step of 2 roughly doubles the server time per game. */
 const DEPTHS = [18, 20, 22, 24, 26]
@@ -11,6 +11,7 @@ export function Admin() {
   const [email, setEmail] = useState('')
   const [depth, setDepth] = useState(22)
   const [error, setError] = useState('')
+  const [timing, setTiming] = useState<DepthTiming[]>([])
 
   const run = (p: Promise<ApprovedUser[]>) =>
     p.then((u) => {
@@ -18,7 +19,10 @@ export function Admin() {
       setError('')
     }).catch((e) => setError(e instanceof Error ? e.message : String(e)))
 
-  useEffect(() => void run(listApproved()), [])
+  useEffect(() => {
+    void run(listApproved())
+    fetchTiming().then(setTiming).catch(() => {})
+  }, [])
 
   function add(e: React.FormEvent) {
     e.preventDefault()
@@ -48,6 +52,7 @@ export function Admin() {
             <th>chess.com</th>
             <th>Depth</th>
             <th>Reviewed</th>
+            <th>Avg time</th>
             <th />
           </tr>
         </thead>
@@ -63,6 +68,7 @@ export function Admin() {
                 {u.done}
                 {u.queued > 0 && <span className="muted"> (+{u.queued} queued)</span>}
               </td>
+              <td>{u.avg_ms == null ? <span className="muted">–</span> : formatDuration(u.avg_ms)}</td>
               <td>
                 <button className="secondary" onClick={() => void run(removeApproved(u.email))}>Remove</button>
               </td>
@@ -70,11 +76,35 @@ export function Admin() {
           ))}
           {users.length === 0 && (
             <tr>
-              <td colSpan={5} className="muted">Nobody yet. Add yourself first.</td>
+              <td colSpan={6} className="muted">Nobody yet. Add yourself first.</td>
             </tr>
           )}
         </tbody>
       </table>
+
+      <h3>Server speed</h3>
+      {timing.length === 0 ? (
+        <p className="muted small">No games reviewed by the server yet.</p>
+      ) : (
+        <table className="admin-users">
+          <thead>
+            <tr>
+              <th>Depth</th>
+              <th>Games</th>
+              <th>Avg time per game</th>
+            </tr>
+          </thead>
+          <tbody>
+            {timing.map((t) => (
+              <tr key={t.depth ?? 'unknown'}>
+                <td>{t.depth ?? '?'}</td>
+                <td>{t.games}</td>
+                <td>{formatDuration(t.avg_ms)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
     </section>
   )
 }
@@ -89,4 +119,11 @@ function DepthSelect({ value, onChange }: { value: number; onChange: (depth: num
       ))}
     </select>
   )
+}
+
+function formatDuration(ms: number) {
+  const seconds = Math.round(ms / 1000)
+  if (seconds < 60) return `${seconds}s`
+  const m = Math.floor(seconds / 60)
+  return `${m}m ${String(seconds % 60).padStart(2, '0')}s`
 }

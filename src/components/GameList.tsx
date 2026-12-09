@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { fetchRecentGames, outcome, type GameSummary } from '../lib/chesscom'
+import { fetchRecentGames, modeFromPgn, outcome, type GameSummary } from '../lib/chesscom'
+import { ModeBadge } from './ModeBadge'
 
 type Props = { onPick: (game: GameSummary) => void }
 
@@ -38,7 +39,7 @@ export function GameList({ onPick }: Props) {
       url: '',
       pgn,
       endTime: Date.now() / 1000,
-      timeClass: '',
+      timeClass: modeFromPgn(pgn),
       white: { username: white, rating: 0, result: '' },
       black: { username: black, rating: 0, result: '' },
       userColor: black.toLowerCase() === me ? 'black' : 'white',
@@ -73,7 +74,7 @@ export function GameList({ onPick }: Props) {
                       vs {opp.username} <small>({opp.rating})</small>
                     </strong>
                     <small>
-                      {g.timeClass} · playing {g.userColor} ·{' '}
+                      <ModeBadge mode={g.timeClass} /> playing {g.userColor} ·{' '}
                       {new Date(g.endTime * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}
                     </small>
                   </span>

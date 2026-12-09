@@ -103,3 +103,24 @@ export function outcome(game: GameSummary): 'win' | 'loss' | 'draw' {
   if (them === 'win') return 'loss'
   return 'draw'
 }
+
+/** chess.com's game modes, with the badge colour each one gets. */
+export const MODES: Record<string, { name: string; icon: string; color: string }> = {
+  bullet: { name: 'Bullet', icon: '⁍', color: '#e0a526' },
+  blitz: { name: 'Blitz', icon: '⚡', color: '#f2c94c' },
+  rapid: { name: 'Rapid', icon: '⏱', color: '#5fbf6f' },
+  daily: { name: 'Daily', icon: '☀', color: '#e9a23b' },
+}
+
+/**
+ * The game mode from a PGN's TimeControl, for pasted games that don't come with chess.com's label.
+ * Uses chess.com's rule: estimated length = start time + 40 × increment.
+ */
+export function modeFromPgn(pgn: string): string {
+  const tc = /\[TimeControl "([^"]+)"\]/.exec(pgn)?.[1]
+  if (!tc || tc === '-') return ''
+  if (tc.includes('/')) return 'daily'
+  const [base, inc = '0'] = tc.split('+')
+  const length = Number(base) + 40 * Number(inc)
+  return length < 180 ? 'bullet' : length < 600 ? 'blitz' : 'rapid'
+}

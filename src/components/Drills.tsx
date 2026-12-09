@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Chess } from 'chess.js'
+import { Chess, type Move } from 'chess.js'
 import { Board } from './Board'
 import { dueDrills, nextDueTime, recordAnswer, type Drill } from '../lib/drills'
 import { Engine, type Score } from '../lib/engine'
@@ -20,10 +20,9 @@ const TOLERANCE = 3
 const LINE_PLIES = 8
 const QUICK_DEPTH = 12
 
-/** What Stockfish says about the position once the player has answered. */
-type Insight = {
-  reasons: string[]
-  /** Positions along the best line, starting with the drill position. */
+/** A line of moves from the drill position, to step through on the board. */
+type Line = {
+  /** Positions along the line, starting with the drill position. */
   fens: string[]
   sans: string[]
   ucis: string[]
@@ -31,10 +30,21 @@ type Insight = {
   evals: (Score | undefined)[]
 }
 
-/** After answering: look at the answer, step through the engine line, or play on against Stockfish. */
+/** What Stockfish says about the position once the player has answered. */
+type Insight = {
+  reasons: string[]
+  /** Stockfish's best line. */
+  best: Line
+  /** The move played in the game, followed by Stockfish's best reply line. */
+  played: Line | null
+}
+
+type LineName = 'best' | 'played'
+
+/** After answering: look at the answer, step through a line, or play on against Stockfish. */
 type Explore =
   | { mode: 'answer' }
-  | { mode: 'line'; step: number }
+  | { mode: 'line'; which: LineName; step: number }
   | { mode: 'play'; fen: string; evaluation?: Score; thinking: boolean; note: string }
 
 export function Drills({ onBack }: Props) {
@@ -61,29 +71,41 @@ export function Drills({ onBack }: Props) {
     const id = drill.id
     const engine = engineRef.current!
     void (async () => {
-      const [best] = await engine.analyse(drill.fen, DEPTH)
-      const moves = playLine(drill.fen, best.pv.slice(0, LINE_PLIES))
-      const reasons = [explainBest(drill.fen, best.pv, best.score)]
-      const playedUci = id.split('|')[1]
-      const [played] = playLine(drill.fen, [playedUci])
-      if (played) {
-        const [reply] = await engine.analyse(played.after, DEPTH)
-        reasons.push(explainMistake(drill.fen, playedUci, reply.pv, reply.score))
-      }
-      if (insightFor.current !== id) return
-      const fens = [drill.fen, ...moves.map((m) => m.after)]
-      setInsight({
-        reasons: reasons.filter((r): r is string => Boolean(r)),
-        fens,
+      const toLine = (moves: Move[], firstEval: Score): Line => ({
+        fens: [drill.fen, ...moves.map((m) => m.after)],
         sans: moves.map((m) => m.san),
         ucis: moves.map((m) => m.from + m.to + (m.promotion ?? '')),
-        evals: [best.score],
+        evals: [firstEval],
       })
-      // Evals for the rest of the line, for the eval bar while stepping through it.
-      for (let i = 1; i < fens.length; i++) {
-        const [line] = await engine.analyse(fens[i], QUICK_DEPTH).catch(() => [])
-        if (insightFor.current !== id) return
-        if (line) setInsight((cur) => cur && { ...cur, evals: Object.assign([...cur.evals], { [i]: line.score }) })
+      const [best] = await engine.analyse(drill.fen, DEPTH)
+      const reasons = [explainBest(drill.fen, best.pv, best.score)]
+      const playedUci = id.split('|')[1]
+      let played: Line | null = null
+      const [playedMove] = playLine(drill.fen, [playedUci])
+      if (playedMove) {
+        const [reply] = await engine.analyse(playedMove.after, DEPTH)
+        reasons.push(explainMistake(drill.fen, playedUci, reply.pv, reply.score))
+        played = toLine(playLine(drill.fen, [playedUci, ...reply.pv].slice(0, LINE_PLIES)), best.score)
+      }
+      if (insightFor.current !== id) return
+      setInsight({
+        reasons: reasons.filter((r): r is string => Boolean(r)),
+        best: toLine(playLine(drill.fen, best.pv.slice(0, LINE_PLIES)), best.score),
+        played,
+      })
+      // Evals along both lines, for the eval bar while stepping through them.
+      for (const which of ['played', 'best'] as const) {
+        const fens = (which === 'best' ? toLine(playLine(drill.fen, best.pv.slice(0, LINE_PLIES)), best.score) : played)?.fens ?? []
+        for (let i = 1; i < fens.length; i++) {
+          const [line] = await engine.analyse(fens[i], QUICK_DEPTH).catch(() => [])
+          if (insightFor.current !== id) return
+          if (!line) continue
+          setInsight((cur) => {
+            const target = cur?.[which]
+            if (!cur || !target) return cur
+            return { ...cur, [which]: { ...target, evals: Object.assign([...target.evals], { [i]: line.score }) } }
+          })
+        }
       }
     })()
   }, [answered, drill])
@@ -193,15 +215,16 @@ export function Drills({ onBack }: Props) {
   let boardFen = state.kind === 'wrong' ? drill.fen : fen
   let arrows = answered ? arrow(drill.bestUci) : []
   let evaluation: Score | undefined
-  if (explore.mode === 'line' && insight) {
-    boardFen = insight.fens[explore.step]
+  const shown = explore.mode === 'line' ? insight?.[explore.which] : null
+  if (explore.mode === 'line' && shown) {
+    boardFen = shown.fens[explore.step]
     // The arrow marks the move just played, matching the highlighted move in the line.
-    arrows = explore.step > 0 ? arrow(insight.ucis[explore.step - 1]) : []
-    evaluation = insight.evals[explore.step] ?? insight.evals[0]
+    arrows = explore.step > 0 ? arrow(shown.ucis[explore.step - 1]) : []
+    evaluation = shown.evals[explore.step] ?? shown.evals[0]
   } else if (explore.mode === 'play') {
     boardFen = explore.fen
     arrows = []
-    evaluation = explore.evaluation ?? insight?.evals[0]
+    evaluation = explore.evaluation ?? insight?.best.evals[0]
   }
 
   return (
@@ -269,8 +292,23 @@ function Insights({
   startFen: string
 }) {
   if (!insight) return <p className="muted small">Stockfish is looking at the position…</p>
+  const which = explore.mode === 'line' ? explore.which : 'best'
   const step = explore.mode === 'line' ? explore.step : 0
-  const last = insight.sans.length
+  const last = insight[which]?.sans.length ?? 0
+  const lineRow = (name: LineName, label: string, line: Line) => (
+    <div className={`line ${name}`}>
+      <span className="muted small">{label}</span>{' '}
+      {line.sans.map((san, i) => (
+        <button
+          key={i}
+          className={`move ${explore.mode === 'line' && which === name && step === i + 1 ? 'current' : ''} ${name === 'played' && i === 0 ? 'played-move' : ''}`}
+          onClick={() => setExplore({ mode: 'line', which: name, step: i + 1 })}
+        >
+          {san}
+        </button>
+      ))}
+    </div>
+  )
   return (
     <div className="insight">
       {insight.reasons.length > 0 && (
@@ -280,27 +318,22 @@ function Insights({
           ))}
         </ul>
       )}
-      <div className="line">
-        <span className="muted small">Stockfish's line:</span>{' '}
-        {insight.sans.map((san, i) => (
-          <button
-            key={i}
-            className={`move ${explore.mode === 'line' && step === i + 1 ? 'current' : ''}`}
-            onClick={() => setExplore({ mode: 'line', step: i + 1 })}
-          >
-            {san}
-          </button>
-        ))}
-      </div>
+      {insight.played && lineRow('played', 'What you played:', insight.played)}
+      {lineRow('best', 'Best line:', insight.best)}
       <div className="row wrap">
         {explore.mode === 'line' ? (
           <>
-            <button className="secondary" onClick={() => setExplore({ mode: 'line', step: Math.max(0, step - 1) })} aria-label="Previous move in line">◀</button>
-            <button className="secondary" onClick={() => setExplore({ mode: 'line', step: Math.min(last, step + 1) })} aria-label="Next move in line">▶</button>
+            <button className="secondary" onClick={() => setExplore({ mode: 'line', which, step: Math.max(0, step - 1) })} aria-label="Previous move in line">◀</button>
+            <button className="secondary" onClick={() => setExplore({ mode: 'line', which, step: Math.min(last, step + 1) })} aria-label="Next move in line">▶</button>
             <button className="secondary" onClick={() => setExplore({ mode: 'answer' })}>Back to answer</button>
           </>
         ) : (
-          <button className="secondary" onClick={() => setExplore({ mode: 'line', step: 1 })}>Show the line</button>
+          <>
+            {insight.played && (
+              <button className="secondary" onClick={() => setExplore({ mode: 'line', which: 'played', step: 1 })}>Show what you played</button>
+            )}
+            <button className="secondary" onClick={() => setExplore({ mode: 'line', which: 'best', step: 1 })}>Show the best line</button>
+          </>
         )}
         {explore.mode === 'play' ? (
           <button className="secondary" onClick={() => setExplore({ mode: 'play', fen: startFen, thinking: false, note: '' })}>Reset</button>

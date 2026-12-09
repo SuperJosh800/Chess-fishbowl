@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { checkForNewGames, fetchMyGames, type ServerGame } from '../lib/api'
 import { outcome } from '../lib/chesscom'
+import { ModeBadge } from './ModeBadge'
 
 type Props = {
   username: string
@@ -83,7 +84,7 @@ export function MyGames({ username, depth, onPick, onChangeAccount }: Props) {
                       vs {opp.username} <small>({opp.rating})</small>
                     </strong>
                     <small>
-                      {g.timeClass} · playing {g.userColor} ·{' '}
+                      <ModeBadge mode={g.timeClass} /> playing {g.userColor} ·{' '}
                       {new Date(g.endTime * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}
                     </small>
                   </span>

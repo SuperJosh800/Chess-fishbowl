@@ -7,6 +7,8 @@ import { LABELS, reviewGame, type GameReview, type Label } from '../lib/review'
 import { addDrillsFromReview } from '../lib/drills'
 import { fetchStoredReview } from '../lib/api'
 import { explainMove } from '../lib/explain'
+import { modeFromPgn } from '../lib/chesscom'
+import { ModeBadge } from './ModeBadge'
 import { clockAt, formatClock, formatTimeControl, parseClocks, timeUsed } from '../lib/clock'
 
 /** `stored` loads the server's deep review instead of running Stockfish in the browser. */
@@ -138,7 +140,10 @@ export function Review({ game, stored = false, onBack, onPractice }: Props) {
 
       <aside className="panel review-side">
         <button className="link" onClick={onBack}>← All games</button>
-        {review.opening && <p className="opening">{review.opening}</p>}
+        <div className="game-info">
+          <ModeBadge mode={game.timeClass || modeFromPgn(game.pgn)} large />
+          {review.opening && <p className="opening">{review.opening}</p>}
+        </div>
         {clocks && (
           <p className="opening">
             {formatTimeControl(clocks)} · game took {formatClock(clocks.spent.reduce((a, b) => a + b, 0))} · {white}{' '}

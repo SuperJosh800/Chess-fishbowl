@@ -6,7 +6,7 @@ import { createInterface } from 'node:readline'
 import { Engine, type Transport } from '../src/lib/engine.ts'
 import { fetchRecentGames } from '../src/lib/chesscom.ts'
 import { reviewGame } from '../src/lib/review.ts'
-import { db, dropStaleQueued, MAX_AGE_DAYS, nextQueued, queueGame, setStatus, watchedUsernames } from './db.ts'
+import { db, dropOldGames, KEEP_DAYS, MAX_AGE_DAYS, nextQueued, queueGame, setStatus, watchedUsernames } from './db.ts'
 
 const THREADS = Number(process.env.THREADS ?? 1)
 /** How many games to analyse at the same time, each with its own Stockfish. */
@@ -32,7 +32,8 @@ const log = (...args: unknown[]) => console.log(new Date().toISOString(), ...arg
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 async function poll() {
-  dropStaleQueued()
+  const removed = dropOldGames()
+  if (removed) log(`deleted ${removed} game(s) older than ${KEEP_DAYS} days`)
   for (const username of watchedUsernames()) {
     try {
       const games = await fetchRecentGames(username, RECENT_GAMES)
@@ -73,7 +74,7 @@ async function analyse(slot: number) {
 async function main() {
   // A game left half-done by a restart goes back in the queue.
   db.prepare(`UPDATE games SET status = 'queued' WHERE status = 'analysing'`).run()
-  log(`worker started: ${CONCURRENCY} game(s) at once, ${THREADS} thread(s) each, checking every ${POLL_MINUTES} min, games from the last ${MAX_AGE_DAYS} days`)
+  log(`worker started: ${CONCURRENCY} game(s) at once, ${THREADS} thread(s) each, checking every ${POLL_MINUTES} min, games from the last ${MAX_AGE_DAYS} days, keeping reviews ${KEEP_DAYS} days`)
   for (let slot = 1; slot <= CONCURRENCY; slot++) void analyse(slot)
   for (;;) {
     await poll()

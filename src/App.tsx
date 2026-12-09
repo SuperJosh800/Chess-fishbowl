@@ -3,6 +3,7 @@ import { GameList } from './components/GameList'
 import { MyGames } from './components/MyGames'
 import { ChessAccount } from './components/ChessAccount'
 import { Admin } from './components/Admin'
+import { Openings } from './components/Openings'
 import { fetchMe, fetchStoredReview, type Me } from './lib/api'
 import { ExtensionPanel } from './components/ExtensionPanel'
 import { Review } from './components/Review'
@@ -15,6 +16,7 @@ type View =
   | { name: 'review'; game: GameSummary; stored?: boolean }
   | { name: 'drills' }
   | { name: 'admin' }
+  | { name: 'openings' }
 
 const THEMES = { neon: 'Neon', aquarium: 'Aquarium', paper: 'Paper', mono: 'Mono' }
 type Theme = keyof typeof THEMES
@@ -76,6 +78,9 @@ export default function App() {
           <button className={view.name === 'games' || view.name === 'review' ? 'active' : ''} onClick={() => setView({ name: 'games' })}>
             Review
           </button>
+          <button className={view.name === 'openings' ? 'active' : ''} onClick={() => setView({ name: 'openings' })}>
+            Openings
+          </button>
           <button className={view.name === 'drills' ? 'active' : ''} onClick={() => setView({ name: 'drills' })}>
             Practice {due > 0 && <span className="pill">{due}</span>}
           </button>
@@ -123,6 +128,12 @@ export default function App() {
           </>
         )}
         {view.name === 'admin' && <Admin />}
+        {view.name === 'openings' && (
+          <Openings
+            defaultUsername={me?.chessUsername ?? localStorage.getItem('fishbowl.username') ?? ''}
+            onPractice={() => setView({ name: 'drills' })}
+          />
+        )}
         {view.name === 'review' && (
           <Review game={view.game} stored={view.stored} onBack={() => setView({ name: 'games' })} onPractice={() => setView({ name: 'drills' })} />
         )}

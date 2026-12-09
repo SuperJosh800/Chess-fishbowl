@@ -269,3 +269,8 @@ h2 { margin: 8px 0; font-size: 1.15rem; }
 .game-info { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .game-info .opening { margin: 0; }
 .line .played-move { color: var(--danger); font-weight: 700; }
+.openings h2 { margin-top: 0; }
+.leaks { list-style: none; padding: 0; margin: 12px 0; display: grid; gap: 8px; }
+.leaks li { background: var(--surface-2); border-radius: var(--radius); padding: 10px 12px; }
+.leak-path { font-family: var(--heading-font); font-size: 0.85rem; color: var(--muted); margin-bottom: 4px; }
+.leaks .played { color: var(--danger); }

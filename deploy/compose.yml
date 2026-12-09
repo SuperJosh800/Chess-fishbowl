@@ -1,10 +1,33 @@
 # Runs on the home server. deploy/update.sh keeps it on the latest image from GitHub.
+# Settings such as ADMIN_EMAIL live in .env next to this file.
 services:
-  chess:
+  web:
     image: ghcr.io/superjosh800/chess-fishbowl:latest
     restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - data:/data
     # Only reachable from the machine itself; Cloudflare Tunnel exposes it as chess.whosgaff.uk.
     ports:
       - 127.0.0.1:8090:80
     cpus: 0.5
-    mem_limit: 128m
+    mem_limit: 256m
+
+  # Auto-reviews approved players' games with Stockfish. `cpus` is the hard cap on the box:
+  # 1.0 is one of your four threads (25%). Keep THREADS in .env at or below it.
+  worker:
+    image: ghcr.io/superjosh800/chess-fishbowl:latest
+    command: ["node", "server/worker.ts"]
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - data:/data
+    cpus: 1.0
+    mem_limit: 512m
+
+volumes:
+  data:

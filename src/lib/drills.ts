@@ -1,7 +1,7 @@
 // Turns mistakes from reviewed games into practice positions, scheduled like flashcards:
 // each correct answer pushes the next showing further out, a wrong one brings it back soon.
 
-import type { GameReview, Label } from './review'
+import type { GameReview, Label } from './review.ts'
 
 export type Drill = {
   id: string

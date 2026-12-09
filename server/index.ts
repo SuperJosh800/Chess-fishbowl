@@ -1,0 +1,146 @@
+// Serves the built site and the API for approved users. Cloudflare Access sits in front and logs
+// people in; this server checks the signed token Access attaches to every request.
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
+import { createPublicKey, verify, type KeyObject } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
+import { extname, join, normalize } from 'node:path'
+import { ADMIN_EMAIL, DEFAULT_DEPTH, DEPTHS, gamesFor, getGame, getUser, listUsers, removeUser, saveUser } from './db.ts'
+
+const PORT = Number(process.env.PORT ?? 8080)
+const STATIC_DIR = process.env.STATIC_DIR ?? 'dist'
+/** e.g. patient-mud-4764.cloudflareaccess.com */
+const TEAM_DOMAIN = process.env.CF_TEAM_DOMAIN ?? ''
+/** The Access application's "Application Audience (AUD) Tag". Optional but recommended. */
+const ACCESS_AUD = process.env.CF_ACCESS_AUD ?? ''
+/** Local testing only: treat every request as this email when no Access team is configured. */
+const DEV_EMAIL = process.env.DEV_EMAIL ?? ''
+
+let keys = new Map<string, KeyObject>()
+
+async function loadKeys() {
+  const res = await fetch(`https://${TEAM_DOMAIN}/cdn-cgi/access/certs`)
+  const { keys: jwks } = (await res.json()) as { keys: (JsonWebKey & { kid: string })[] }
+  keys = new Map(jwks.map((k) => [k.kid, createPublicKey({ key: k, format: 'jwk' })]))
+}
+
+/** Returns the logged-in email, or null when the request has no valid Access token. */
+async function emailFor(req: IncomingMessage): Promise<string | null> {
+  if (!TEAM_DOMAIN) return DEV_EMAIL ? DEV_EMAIL.toLowerCase() : null
+  const token = req.headers['cf-access-jwt-assertion']
+  if (typeof token !== 'string') return null
+  const [head, body, sig] = token.split('.')
+  if (!head || !body || !sig) return null
+  try {
+    const header = JSON.parse(Buffer.from(head, 'base64url').toString()) as { kid: string; alg: string }
+    if (header.alg !== 'RS256') return null
+    if (!keys.has(header.kid)) await loadKeys()
+    const key = keys.get(header.kid)
+    if (!key || !verify('RSA-SHA256', Buffer.from(`${head}.${body}`), key, Buffer.from(sig, 'base64url'))) return null
+    const claims = JSON.parse(Buffer.from(body, 'base64url').toString()) as {
+      email?: string
+      exp: number
+      iss: string
+      aud: string | string[]
+    }
+    if (claims.exp * 1000 < Date.now() || claims.iss !== `https://${TEAM_DOMAIN}`) return null
+    if (ACCESS_AUD && ![claims.aud].flat().includes(ACCESS_AUD)) return null
+    return claims.email?.toLowerCase() ?? null
+  } catch {
+    return null
+  }
+}
+
+function json(res: ServerResponse, status: number, body: unknown) {
+  res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' })
+  res.end(JSON.stringify(body))
+}
+
+async function readJson(req: IncomingMessage) {
+  let raw = ''
+  for await (const chunk of req) raw += chunk
+  return JSON.parse(raw || '{}') as Record<string, unknown>
+}
+
+async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
+  const email = await emailFor(req)
+  if (!email) return json(res, 401, { error: 'Not logged in' })
+  const isAdmin = email === ADMIN_EMAIL
+  const user = getUser(email)
+
+  if (url.pathname === '/api/me') {
+    return json(res, 200, { email, isAdmin, chessUsername: user?.chess_username ?? null, depth: user?.depth ?? null })
+  }
+
+  if (url.pathname === '/api/games') {
+    if (!user) return json(res, 403, { error: 'Auto review is not turned on for you' })
+    const games = gamesFor(user.chess_username).map((g) => ({ ...JSON.parse(g.summary), status: g.status }))
+    return json(res, 200, games)
+  }
+
+  if (url.pathname === '/api/review') {
+    const game = getGame(url.searchParams.get('url') ?? '')
+    if (!game || (!isAdmin && game.username !== user?.chess_username)) return json(res, 404, { error: 'Not found' })
+    if (game.status !== 'done') return json(res, 409, { error: 'Not analysed yet', status: game.status })
+    res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'private, max-age=3600' })
+    return res.end(game.review)
+  }
+
+  if (url.pathname === '/api/admin/users') {
+    if (!isAdmin) return json(res, 403, { error: 'Admins only' })
+    if (req.method === 'POST') {
+      const body = await readJson(req)
+      const target = String(body.email ?? '').trim().toLowerCase()
+      const chess = String(body.chessUsername ?? '').trim().toLowerCase()
+      const depth = Number(body.depth ?? DEFAULT_DEPTH)
+      if (!target.includes('@') || !/^[a-z0-9_-]+$/.test(chess)) {
+        return json(res, 400, { error: 'Enter an email and a chess.com username' })
+      }
+      if (!DEPTHS.includes(depth)) return json(res, 400, { error: `Depth must be one of ${DEPTHS.join(', ')}` })
+      saveUser(target, chess, depth)
+    } else if (req.method === 'DELETE') {
+      removeUser((url.searchParams.get('email') ?? '').toLowerCase())
+    }
+    return json(res, 200, listUsers())
+  }
+
+  return json(res, 404, { error: 'Not found' })
+}
+
+const TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript',
+  '.css': 'text/css',
+  '.svg': 'image/svg+xml',
+  '.wasm': 'application/wasm',
+  '.json': 'application/json',
+  '.png': 'image/png',
+}
+
+async function serveStatic(res: ServerResponse, pathname: string) {
+  const safe = normalize(decodeURIComponent(pathname)).replace(/^(\.\.[/\\])+/, '')
+  let file = join(STATIC_DIR, safe)
+  let body: Buffer
+  try {
+    body = await readFile(file)
+  } catch {
+    file = join(STATIC_DIR, 'index.html')
+    body = await readFile(file)
+  }
+  // Vite puts a content hash in asset names, so those can be cached forever.
+  const cache = safe.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache'
+  res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': cache })
+  res.end(body)
+}
+
+createServer(async (req, res) => {
+  const url = new URL(req.url ?? '/', 'http://localhost')
+  try {
+    if (url.pathname.startsWith('/api/')) await api(req, res, url)
+    else await serveStatic(res, url.pathname)
+  } catch (err) {
+    console.error(err)
+    if (!res.headersSent) json(res, 500, { error: 'Server error' })
+  }
+}).listen(PORT, () => {
+  console.log(`listening on ${PORT}; admin ${ADMIN_EMAIL || '(none set)'}; access team ${TEAM_DOMAIN || '(dev mode)'}`)
+})

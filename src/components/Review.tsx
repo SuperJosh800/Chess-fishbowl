@@ -5,12 +5,14 @@ import type { GameSummary } from '../lib/chesscom'
 import { Engine } from '../lib/engine'
 import { LABELS, reviewGame, type GameReview, type Label } from '../lib/review'
 import { addDrillsFromReview } from '../lib/drills'
+import { fetchStoredReview } from '../lib/api'
 
-type Props = { game: GameSummary; onBack: () => void; onPractice: () => void }
+/** `stored` loads the server's deep review instead of running Stockfish in the browser. */
+type Props = { game: GameSummary; stored?: boolean; onBack: () => void; onPractice: () => void }
 
 const SUMMARY_LABELS: Label[] = ['brilliant', 'great', 'best', 'excellent', 'good', 'inaccuracy', 'mistake', 'miss', 'blunder']
 
-export function Review({ game, onBack, onPractice }: Props) {
+export function Review({ game, stored = false, onBack, onPractice }: Props) {
   const [review, setReview] = useState<GameReview | null>(null)
   const [progress, setProgress] = useState(0)
   const [error, setError] = useState('')
@@ -19,9 +21,12 @@ export function Review({ game, onBack, onPractice }: Props) {
   const listRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    const engine = new Engine()
+    const engine = stored ? null : new Engine()
     let cancelled = false
-    reviewGame(game.pgn, engine, (done, total) => !cancelled && setProgress(done / total))
+    const job = engine
+      ? reviewGame(game.pgn, engine, (done, total) => !cancelled && setProgress(done / total))
+      : fetchStoredReview(game.url)
+    job
       .then((r) => {
         if (cancelled) return
         setReview(r)
@@ -30,9 +35,9 @@ export function Review({ game, onBack, onPractice }: Props) {
       .catch((e) => !cancelled && setError(e instanceof Error ? e.message : String(e)))
     return () => {
       cancelled = true
-      engine.terminate()
+      engine?.terminate()
     }
-  }, [game])
+  }, [game, stored])
 
   useEffect(() => {
     if (!review) return

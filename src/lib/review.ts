@@ -1,5 +1,5 @@
 import { Chess, type Move } from 'chess.js'
-import type { Engine, EngineLine, Score } from './engine'
+import type { Engine, EngineLine, Score } from './engine.ts'
 
 export type Label =
   | 'brilliant'
@@ -103,11 +103,11 @@ export function uciToSanLine(fen: string, uci: string[], max = 8): string[] {
 }
 
 /** Evaluates a position, handling finished games, which the engine can't score. */
-async function evaluate(engine: Engine, fen: string, multipv: number): Promise<EngineLine[]> {
+async function evaluate(engine: Engine, fen: string, depth: number, multipv: number): Promise<EngineLine[]> {
   const chess = new Chess(fen)
   if (chess.isCheckmate()) return [{ score: { mate: chess.turn() === 'w' ? -1 : 1 }, pv: [] }]
   if (chess.isDraw() || chess.isStalemate()) return [{ score: { cp: 0 }, pv: [] }]
-  return engine.analyse(fen, DEPTH, multipv)
+  return engine.analyse(fen, depth, multipv)
 }
 
 function openingName(ecoUrl: string | undefined) {
@@ -124,6 +124,7 @@ export async function reviewGame(
   pgn: string,
   engine: Engine,
   onProgress: (done: number, total: number) => void,
+  depth = DEPTH,
 ): Promise<GameReview> {
   const game = new Chess()
   game.loadPgn(pgn)
@@ -134,7 +135,7 @@ export async function reviewGame(
   const fens = [startFen, ...history.map((m) => m.after)]
   const evals: EngineLine[][] = []
   for (let i = 0; i < fens.length; i++) {
-    evals.push(await evaluate(engine, fens[i], 2))
+    evals.push(await evaluate(engine, fens[i], depth, 2))
     onProgress(i + 1, fens.length)
   }
 

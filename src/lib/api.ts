@@ -1,0 +1,39 @@
+// Calls to the home server. They only work behind Cloudflare Access, so every call
+// tolerates the server being absent (e.g. `npm run dev`).
+import type { GameSummary } from './chesscom'
+import type { GameReview } from './review'
+
+export type Me = { email: string; isAdmin: boolean; chessUsername: string | null; depth: number | null }
+export type ServerGame = GameSummary & { status: 'queued' | 'analysing' | 'done' | 'failed' }
+export type ApprovedUser = { email: string; chess_username: string; depth: number; done: number; queued: number }
+
+async function call<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(path, init)
+  const type = res.headers.get('content-type') ?? ''
+  if (!type.includes('application/json')) throw new Error('The server is not available.')
+  const body = await res.json()
+  if (!res.ok) throw new Error((body as { error?: string }).error ?? `Error ${res.status}`)
+  return body as T
+}
+
+export async function fetchMe(): Promise<Me | null> {
+  try {
+    return await call<Me>('/api/me')
+  } catch {
+    return null
+  }
+}
+
+export const fetchMyGames = () => call<ServerGame[]>('/api/games')
+export const fetchStoredReview = (url: string) => call<GameReview>(`/api/review?url=${encodeURIComponent(url)}`)
+export const listApproved = () => call<ApprovedUser[]>('/api/admin/users')
+
+export const approveUser = (email: string, chessUsername: string, depth: number) =>
+  call<ApprovedUser[]>('/api/admin/users', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email, chessUsername, depth }),
+  })
+
+export const removeApproved = (email: string) =>
+  call<ApprovedUser[]>(`/api/admin/users?email=${encodeURIComponent(email)}`, { method: 'DELETE' })

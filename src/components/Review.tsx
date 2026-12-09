@@ -47,7 +47,14 @@ export function Review({ game, onBack, onPractice }: Props) {
   }, [review])
 
   useEffect(() => {
-    listRef.current?.querySelector('.current')?.scrollIntoView({ block: 'nearest' })
+    // Scroll only the move list; scrollIntoView would also scroll the page away from the board.
+    const list = listRef.current
+    const current = list?.querySelector('.current')
+    if (!list || !current) return
+    const box = list.getBoundingClientRect()
+    const row = current.getBoundingClientRect()
+    if (row.top < box.top) list.scrollTop -= box.top - row.top
+    else if (row.bottom > box.bottom) list.scrollTop += row.bottom - box.bottom
   }, [ply])
 
   const counts = useMemo(() => {

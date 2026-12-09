@@ -242,10 +242,18 @@ export function Drills({ onBack }: Props) {
         <button className="link" onClick={onBack}>← Back</button>
         <p className="muted">{queue.length} position{queue.length === 1 ? '' : 's'} to practise</p>
         <h2>{color === 'white' ? 'White' : 'Black'} to move</h2>
-        <p>
-          Against {drill.opponent} you played <strong>{drill.playedSan}</strong>, a{' '}
-          <span style={{ color: info.color }}>{info.name.toLowerCase()}</span>. Find a better move.
-        </p>
+        {drill.opening ? (
+          <p>
+            Opening: <span className="muted">{drill.opening.path || 'starting position'}</span>. You reach this position
+            often and usually play <strong>{drill.playedSan}</strong>, an{' '}
+            <span style={{ color: info.color }}>opening {info.name.toLowerCase()}</span>. Find a better move.
+          </p>
+        ) : (
+          <p>
+            Against {drill.opponent} you played <strong>{drill.playedSan}</strong>, a{' '}
+            <span style={{ color: info.color }}>{info.name.toLowerCase()}</span>. Find a better move.
+          </p>
+        )}
 
         {state.kind === 'checking' && <p className="muted">Checking your move…</p>}
         {state.kind === 'right' && (

@@ -2,6 +2,8 @@
 // each correct answer pushes the next showing further out, a wrong one brings it back soon.
 
 import type { GameReview, Label } from './review.ts'
+import type { OpeningLeak } from './openings.ts'
+import { formatPath } from './openings.ts'
 
 export type Drill = {
   id: string
@@ -15,6 +17,8 @@ export type Drill = {
   bestWin: number
   gameUrl: string
   opponent: string
+  /** Set for opening drills: the moves that lead here and how often the player reached it. */
+  opening?: { path: string; times: number }
   /** Index into INTERVAL_DAYS: how many times in a row it has been solved. */
   streak: number
   due: number
@@ -94,4 +98,34 @@ export function recordAnswer(id: string, correct: boolean) {
 export function nextDueTime() {
   const later = loadDrills().map((d) => d.due).filter((t) => t > Date.now())
   return later.length ? Math.min(...later) : null
+}
+
+/** Adds opening positions where the player's usual move costs them. Returns how many were new. */
+export function addOpeningDrills(leaks: OpeningLeak[]) {
+  const drills = loadDrills()
+  const known = new Set(drills.map((d) => d.id))
+  let added = 0
+  for (const leak of leaks) {
+    const id = `${leak.fen}|${leak.usualUci}`
+    if (known.has(id)) continue
+    const loss = leak.winBefore - leak.winAfter
+    drills.push({
+      id,
+      fen: leak.fen,
+      playedSan: leak.usualSan,
+      label: loss >= 20 ? 'blunder' : loss >= 10 ? 'mistake' : 'inaccuracy',
+      bestUci: leak.bestUci,
+      bestSan: leak.bestSan,
+      bestWin: leak.winBefore,
+      gameUrl: '',
+      opponent: '',
+      opening: { path: formatPath(leak.path), times: leak.times },
+      streak: 0,
+      due: Date.now(),
+    })
+    known.add(id)
+    added++
+  }
+  save(drills)
+  return added
 }

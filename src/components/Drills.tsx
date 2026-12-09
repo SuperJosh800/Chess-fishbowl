@@ -68,7 +68,7 @@ export function Drills({ onBack }: Props) {
       const [played] = playLine(drill.fen, [playedUci])
       if (played) {
         const [reply] = await engine.analyse(played.after, DEPTH)
-        reasons.push(explainMistake(drill.playedSan, played.after, reply.pv, reply.score))
+        reasons.push(explainMistake(drill.fen, playedUci, reply.pv, reply.score))
       }
       if (insightFor.current !== id) return
       const fens = [drill.fen, ...moves.map((m) => m.after)]

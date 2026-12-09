@@ -2,12 +2,13 @@
 // mate, material won or lost over the next few moves, and forks. Anything subtler gets no reason.
 import { Chess, type Move, type Square } from 'chess.js'
 import type { Score } from './engine'
+import type { MoveReview } from './review'
 
 const VALUE: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 }
 const NAME: Record<string, string> = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' }
 
 /** How many plies of the line count when adding up material. */
-const HORIZON = 6
+const HORIZON = 9
 
 /** Plays a UCI line from `fen`, stopping at the first move chess.js rejects. */
 export function playLine(fen: string, uci: string[]): Move[] {
@@ -83,16 +84,48 @@ export function explainBest(fen: string, line: string[], score: Score): string |
 }
 
 /**
- * What goes wrong after the played move. `fenAfter` is the position after it, with the
- * opponent to move, and `line` is Stockfish's best reply line from there.
+ * What goes wrong after the played move: its material is counted together with the opponent's
+ * best reply line, so a capture the move made is not forgotten. `line` is Stockfish's best line
+ * from the position after the move, and `score` its White-relative score.
  */
-export function explainMistake(playedSan: string, fenAfter: string, line: string[], score: Score): string | null {
-  const moves = playLine(fenAfter, line)
-  const reply = moves[0]
-  if (!reply) return null
-  const mate = mateFor(fenAfter, score)
-  if (mate) return `After ${playedSan}, your opponent has checkmate in ${mate}, starting with ${reply.san}.`
-  const swing = materialSwing(moves)
-  if (swing >= 1) return `After ${playedSan}, ${reply.san} wins ${materialName(swing)} for your opponent.`
+export function explainMistake(fenBefore: string, playedUci: string, line: string[], score: Score): string | null {
+  const moves = playLine(fenBefore, [playedUci, ...line])
+  const [played, reply] = moves
+  if (!played || !reply) return null
+  const side = played.after.split(' ')[1] === 'w' ? 'White' : 'Black'
+  const mate = mateFor(played.after, score)
+  if (mate) return `After ${played.san}, ${side} has checkmate in ${mate}, starting with ${reply.san}.`
+  // materialSwing counts from the mover's side; the opponent's gain is the negative of it.
+  const lost = -materialSwing(moves)
+  if (lost >= 1) return `After ${played.san}, ${reply.san} starts a line where ${side} ends up ${materialName(lost)} ahead.`
   return null
+}
+
+const ERRORS = ['inaccuracy', 'mistake', 'blunder', 'miss']
+
+/** Why a reviewed move was an inaccuracy, mistake, blunder or miss, and what was better. */
+export function explainMove(move: MoveReview, prev?: MoveReview): string[] {
+  if (!ERRORS.includes(move.label)) return []
+  const reasons: string[] = []
+  if (move.label === 'miss' && prev) {
+    reasons.push(`${prev.san} was a ${prev.label}, and ${move.san} let it go unpunished.`)
+  } else if (move.replyLine && move.replyLine.length) {
+    const wrong = explainMistake(move.fenBefore, move.uci, move.replyLine, move.evalAfter)
+    if (wrong) reasons.push(wrong)
+  }
+  if (move.bestLine && move.bestScore) {
+    const better = explainBest(move.fenBefore, move.bestLine, move.bestScore)
+    if (better) reasons.push(better.replace(/^/, 'Instead, '))
+  }
+  if (reasons.length === 0 || (reasons.length === 1 && move.label === 'miss')) {
+    // No concrete material or mate in the line: say so plainly instead of inventing an idea.
+    const before = Math.round(move.winBefore)
+    const after = Math.round(move.winAfter)
+    const mover = move.color === 'w' ? 'White' : 'Black'
+    reasons.push(
+      `Nothing is lost straight away, but ${mover}'s winning chances drop from ${before}% to ${after}%: ` +
+        `the position gets harder over the longer run, where Stockfish prefers ${move.bestSan}.`,
+    )
+  }
+  return reasons
 }

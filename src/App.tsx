@@ -4,10 +4,12 @@ import { MyGames } from './components/MyGames'
 import { ChessAccount } from './components/ChessAccount'
 import { Admin } from './components/Admin'
 import { Openings } from './components/Openings'
+import { OpeningExplorer } from './components/OpeningExplorer'
 import { fetchMe, fetchStoredReview, type Me } from './lib/api'
 import { ExtensionPanel } from './components/ExtensionPanel'
 import { Review } from './components/Review'
 import { Drills } from './components/Drills'
+import { ModeFilter, useHiddenModes } from './components/ModeFilter'
 import { findGame, type GameSummary } from './lib/chesscom'
 import { dueDrills } from './lib/drills'
 
@@ -31,6 +33,7 @@ export default function App() {
   const [theme, setThemeState] = useState(initialTheme)
   const [me, setMe] = useState<Me | null>(null)
   const [editingAccount, setEditingAccount] = useState(false)
+  const [hiddenModes, toggleMode] = useHiddenModes()
   const due = view.name === 'drills' ? 0 : dueDrills().length
 
   useEffect(() => {
@@ -99,6 +102,7 @@ export default function App() {
       <main>
         {view.name === 'games' && (
           <>
+            <ModeFilter hidden={hiddenModes} onToggle={toggleMode} />
             {linkNote && (
               <section className="panel my-games">
                 <p>{linkNote}</p>
@@ -121,18 +125,22 @@ export default function App() {
                 depth={me.depth ?? 22}
                 onPick={(game, stored) => setView({ name: 'review', game, stored })}
                 onChangeAccount={() => setEditingAccount(true)}
+                hidden={hiddenModes}
               />
             )}
-            <GameList onPick={(game) => setView({ name: 'review', game })} />
+            <GameList onPick={(game) => setView({ name: 'review', game })} hidden={hiddenModes} />
             <ExtensionPanel />
           </>
         )}
         {view.name === 'admin' && <Admin />}
         {view.name === 'openings' && (
-          <Openings
-            defaultUsername={me?.chessUsername ?? localStorage.getItem('fishbowl.username') ?? ''}
-            onPractice={() => setView({ name: 'drills' })}
-          />
+          <>
+            <OpeningExplorer />
+            <Openings
+              defaultUsername={me?.chessUsername ?? localStorage.getItem('fishbowl.username') ?? ''}
+              onPractice={() => setView({ name: 'drills' })}
+            />
+          </>
         )}
         {view.name === 'review' && (
           <Review game={view.game} stored={view.stored} onBack={() => setView({ name: 'games' })} onPractice={() => setView({ name: 'drills' })} />

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { checkForNewGames, fetchMyGames, type ServerGame } from '../lib/api'
 import { outcome } from '../lib/chesscom'
 import { ModeBadge } from './ModeBadge'
+import { HiddenNote } from './ModeFilter'
 
 type Props = {
   username: string
@@ -9,6 +10,7 @@ type Props = {
   /** `stored` is true when the server's review is ready; otherwise the browser analyses the game. */
   onPick: (game: ServerGame, stored: boolean) => void
   onChangeAccount: () => void
+  hidden: string[]
 }
 
 const SERVER_STATUS: Record<ServerGame['status'], string> = {
@@ -19,7 +21,7 @@ const SERVER_STATUS: Record<ServerGame['status'], string> = {
 }
 
 /** Games the server has picked up for this user, newest first. */
-export function MyGames({ username, depth, onPick, onChangeAccount }: Props) {
+export function MyGames({ username, depth, onPick, onChangeAccount, hidden }: Props) {
   const [games, setGames] = useState<ServerGame[] | null>(null)
   const [error, setError] = useState('')
   const [checking, setChecking] = useState(false)
@@ -70,9 +72,10 @@ export function MyGames({ username, depth, onPick, onChangeAccount }: Props) {
       </p>
       {error && <p className="error">{error}</p>}
       {games && games.length === 0 && <p className="muted">No games yet. The server checks chess.com every 10 minutes.</p>}
+      {games && games.length > 0 && <HiddenNote total={games.length} shown={games.filter((g) => !hidden.includes(g.timeClass)).length} />}
       {games && games.length > 0 && (
         <ul className="games">
-          {games.map((g) => {
+          {games.filter((g) => !hidden.includes(g.timeClass)).map((g) => {
             const result = outcome(g)
             const opp = g[g.userColor === 'white' ? 'black' : 'white']
             return (

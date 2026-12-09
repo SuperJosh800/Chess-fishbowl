@@ -30,6 +30,8 @@ export class Engine {
   private transport: Transport
   private listener: ((line: string) => void) | null = null
   private queue: Promise<unknown>
+  /** Bumped by stop(), so analyses queued before it are skipped. */
+  private generation = 0
 
   /** `setup` holds extra UCI commands sent once at start, such as thread and hash limits. */
   constructor(transport: Transport = workerTransport(), setup: string[] = []) {
@@ -40,7 +42,9 @@ export class Engine {
 
   /** Analyses a position and returns the top `multipv` lines, best first. */
   analyse(fen: string, depth: number, multipv = 1): Promise<EngineLine[]> {
+    const generation = this.generation
     const job = this.queue.then(async () => {
+      if (generation !== this.generation) return []
       const whiteToMove = fen.split(' ')[1] === 'w'
       const lines = new Map<number, EngineLine>()
       await this.send(
@@ -55,6 +59,12 @@ export class Engine {
     })
     this.queue = job.catch(() => undefined)
     return job
+  }
+
+  /** Cuts the running analysis short and drops any still queued; they resolve early or with no lines. */
+  stop() {
+    this.generation++
+    this.transport.post('stop')
   }
 
   terminate() {

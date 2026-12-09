@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { fetchRecentGames, modeFromPgn, outcome, type GameSummary } from '../lib/chesscom'
 import { ModeBadge } from './ModeBadge'
+import { HiddenNote } from './ModeFilter'
 
-type Props = { onPick: (game: GameSummary) => void }
+type Props = { onPick: (game: GameSummary) => void; hidden: string[] }
 
 const SAVED_NAME = 'fishbowl.username'
 
-export function GameList({ onPick }: Props) {
+export function GameList({ onPick, hidden }: Props) {
   const [username, setUsername] = useState(() => localStorage.getItem(SAVED_NAME) ?? '')
   const [games, setGames] = useState<GameSummary[] | null>(null)
   const [error, setError] = useState('')
@@ -60,9 +61,10 @@ export function GameList({ onPick }: Props) {
       </form>
       {error && <p className="error">{error}</p>}
 
+      {games && games.length > 0 && <HiddenNote total={games.length} shown={games.filter((g) => !hidden.includes(g.timeClass)).length} />}
       {games && games.length > 0 && (
         <ul className="games">
-          {games.map((g) => {
+          {games.filter((g) => !hidden.includes(g.timeClass)).map((g) => {
             const result = outcome(g)
             const opp = g[g.userColor === 'white' ? 'black' : 'white']
             return (

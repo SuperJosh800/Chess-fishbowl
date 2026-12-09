@@ -1,0 +1,219 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Board } from './Board'
+import { EvalGraph } from './EvalGraph'
+import type { GameSummary } from '../lib/chesscom'
+import { Engine } from '../lib/engine'
+import { LABELS, reviewGame, type GameReview, type Label } from '../lib/review'
+import { addDrillsFromReview } from '../lib/drills'
+
+type Props = { game: GameSummary; onBack: () => void; onPractice: () => void }
+
+const SUMMARY_LABELS: Label[] = ['brilliant', 'great', 'best', 'excellent', 'good', 'inaccuracy', 'mistake', 'miss', 'blunder']
+
+export function Review({ game, onBack, onPractice }: Props) {
+  const [review, setReview] = useState<GameReview | null>(null)
+  const [progress, setProgress] = useState(0)
+  const [error, setError] = useState('')
+  const [ply, setPly] = useState(-1)
+  const [added, setAdded] = useState<number | null>(null)
+  const listRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const engine = new Engine()
+    let cancelled = false
+    reviewGame(game.pgn, engine, (done, total) => !cancelled && setProgress(done / total))
+      .then((r) => {
+        if (cancelled) return
+        setReview(r)
+        setAdded(addDrillsFromReview(r, game.userColor, game.url))
+      })
+      .catch((e) => !cancelled && setError(e instanceof Error ? e.message : String(e)))
+    return () => {
+      cancelled = true
+      engine.terminate()
+    }
+  }, [game])
+
+  useEffect(() => {
+    if (!review) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowLeft') setPly((p) => Math.max(-1, p - 1))
+      if (e.key === 'ArrowRight') setPly((p) => Math.min(review.moves.length - 1, p + 1))
+      if (e.key === 'Home') setPly(-1)
+      if (e.key === 'End') setPly(review.moves.length - 1)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [review])
+
+  useEffect(() => {
+    listRef.current?.querySelector('.current')?.scrollIntoView({ block: 'nearest' })
+  }, [ply])
+
+  const counts = useMemo(() => {
+    const c = { w: {} as Record<string, number>, b: {} as Record<string, number> }
+    for (const m of review?.moves ?? []) c[m.color][m.label] = (c[m.color][m.label] ?? 0) + 1
+    return c
+  }, [review])
+
+  const white = game.white.username
+  const black = game.black.username
+
+  if (error) {
+    return (
+      <section className="panel">
+        <p className="error">Could not review this game: {error}</p>
+        <button onClick={onBack}>← Back</button>
+      </section>
+    )
+  }
+
+  if (!review) {
+    return (
+      <section className="panel loading">
+        <h2>
+          Analysing {white} vs {black}
+        </h2>
+        <div className="progress">
+          <div style={{ width: `${progress * 100}%` }} />
+        </div>
+        <p className="muted">Stockfish is running in your browser. This takes about a minute.</p>
+        <button onClick={onBack}>Cancel</button>
+      </section>
+    )
+  }
+
+  const move = ply >= 0 ? review.moves[ply] : null
+  const fen = move ? move.fenAfter : review.startFen
+  const info = move ? LABELS[move.label] : null
+  const showBest = move && !['best', 'brilliant', 'great', 'forced', 'book'].includes(move.label)
+
+  const squareStyles = move
+    ? {
+        [move.uci.slice(0, 2)]: { backgroundColor: `${info!.color}88` },
+        [move.uci.slice(2, 4)]: { backgroundColor: `${info!.color}bb` },
+      }
+    : {}
+  const arrows =
+    showBest && move
+      ? [{ startSquare: move.bestUci.slice(0, 2), endSquare: move.bestUci.slice(2, 4), color: '#81b64ccc' }]
+      : []
+
+  return (
+    <div className="review">
+      <div className="review-board">
+        <PlayerBar name={game.userColor === 'white' ? black : white} rating={game.userColor === 'white' ? game.black.rating : game.white.rating} />
+        <Board
+          fen={fen}
+          orientation={game.userColor}
+          evaluation={move ? move.evalAfter : review.startEval}
+          arrows={arrows}
+          squareStyles={squareStyles}
+        />
+        <PlayerBar name={game.userColor === 'white' ? white : black} rating={game.userColor === 'white' ? game.white.rating : game.black.rating} />
+        <div className="nav">
+          <button onClick={() => setPly(-1)} aria-label="Start">⏮</button>
+          <button onClick={() => setPly((p) => Math.max(-1, p - 1))} aria-label="Previous move">◀</button>
+          <button onClick={() => setPly((p) => Math.min(review.moves.length - 1, p + 1))} aria-label="Next move">▶</button>
+          <button onClick={() => setPly(review.moves.length - 1)} aria-label="End">⏭</button>
+        </div>
+      </div>
+
+      <aside className="panel review-side">
+        <button className="link" onClick={onBack}>← All games</button>
+        {review.opening && <p className="opening">{review.opening}</p>}
+
+        <div className="accuracy">
+          <div>
+            <span className="acc-name">{white}</span>
+            <span className="acc-value white">{review.accuracy.w.toFixed(1)}</span>
+          </div>
+          <span className="acc-label">Accuracy</span>
+          <div>
+            <span className="acc-name">{black}</span>
+            <span className="acc-value black">{review.accuracy.b.toFixed(1)}</span>
+          </div>
+        </div>
+
+        <EvalGraph moves={review.moves} current={ply} onPick={setPly} />
+
+        <div className={`explain ${move ? '' : 'empty'}`}>
+          {move && info ? (
+            <>
+              <p>
+                <span className="badge" style={{ background: info.color }}>{info.symbol}</span>
+                <strong>{move.san}</strong> is {info.name.toLowerCase() === 'excellent' ? 'an' : 'a'}{' '}
+                <span style={{ color: info.color }}>{info.name.toLowerCase()}</span> move
+              </p>
+              {showBest && (
+                <p className="muted">
+                  Best was <strong>{move.bestSan}</strong>: {move.bestLineSan.join(' ')}
+                </p>
+              )}
+            </>
+          ) : (
+            <p className="muted">Use ◀ ▶ or your arrow keys to step through the game.</p>
+          )}
+        </div>
+
+        <table className="counts">
+          <tbody>
+            {SUMMARY_LABELS.map((l) => (
+              <tr key={l}>
+                <td>{counts.w[l] ?? 0}</td>
+                <td>
+                  <span className="badge small" style={{ background: LABELS[l].color }}>{LABELS[l].symbol}</span>
+                  {LABELS[l].name}
+                </td>
+                <td>{counts.b[l] ?? 0}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+
+        <div className="moves" ref={listRef}>
+          {pairs(review.moves.length).map((i) => (
+            <div className="move-row" key={i}>
+              <span className="move-no">{i / 2 + 1}.</span>
+              {[i, i + 1].map((p) =>
+                review.moves[p] ? (
+                  <button key={p} className={`move ${p === ply ? 'current' : ''}`} onClick={() => setPly(p)}>
+                    {review.moves[p].san}
+                    {!['best', 'excellent', 'good', 'forced'].includes(review.moves[p].label) && (
+                      <span style={{ color: LABELS[review.moves[p].label].color }}> {LABELS[review.moves[p].label].symbol}</span>
+                    )}
+                  </button>
+                ) : (
+                  <span key={p} />
+                ),
+              )}
+            </div>
+          ))}
+        </div>
+
+        <div className="practice-cta">
+          <p>
+            {added
+              ? `Added ${added} of your mistakes from this game to practice.`
+              : 'No new mistakes of yours to practice from this game.'}
+          </p>
+          <button onClick={onPractice}>Practise mistakes</button>
+        </div>
+      </aside>
+    </div>
+  )
+}
+
+function PlayerBar({ name, rating }: { name: string; rating: number }) {
+  return (
+    <div className="player">
+      <strong>{name}</strong> {rating > 0 && <span className="muted">({rating})</span>}
+    </div>
+  )
+}
+
+function pairs(n: number) {
+  const out: number[] = []
+  for (let i = 0; i < n; i += 2) out.push(i)
+  return out
+}

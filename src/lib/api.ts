@@ -26,6 +26,7 @@ export async function fetchMe(): Promise<Me | null> {
 }
 
 export const fetchMyGames = () => call<ServerGame[]>('/api/games')
+export const checkForNewGames = () => call<{ added: number }>('/api/check', { method: 'POST' })
 export const fetchStoredReview = (url: string) => call<GameReview>(`/api/review?url=${encodeURIComponent(url)}`)
 export const listApproved = () => call<ApprovedUser[]>('/api/admin/users')
 

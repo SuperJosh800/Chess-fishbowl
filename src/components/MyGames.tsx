@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { fetchMyGames, type ServerGame } from '../lib/api'
+import { checkForNewGames, fetchMyGames, type ServerGame } from '../lib/api'
 import { outcome } from '../lib/chesscom'
 
 type Props = {
@@ -21,6 +21,22 @@ const SERVER_STATUS: Record<ServerGame['status'], string> = {
 export function MyGames({ username, depth, onPick, onChangeAccount }: Props) {
   const [games, setGames] = useState<ServerGame[] | null>(null)
   const [error, setError] = useState('')
+  const [checking, setChecking] = useState(false)
+  const [checkNote, setCheckNote] = useState('')
+
+  async function checkNow() {
+    setChecking(true)
+    setCheckNote('')
+    try {
+      const { added } = await checkForNewGames()
+      setCheckNote(added ? `Found ${added} new game${added === 1 ? '' : 's'}; queued for the server.` : 'No new games.')
+      setGames(await fetchMyGames())
+    } catch (e) {
+      setCheckNote(e instanceof Error ? e.message : String(e))
+    } finally {
+      setChecking(false)
+    }
+  }
 
   useEffect(() => {
     let alive = true
@@ -39,7 +55,13 @@ export function MyGames({ username, depth, onPick, onChangeAccount }: Props) {
 
   return (
     <section className="panel my-games">
-      <h2>Your games</h2>
+      <div className="my-games-head">
+        <h2>Your games</h2>
+        <button className="secondary" onClick={checkNow} disabled={checking}>
+          {checking ? 'Checking…' : 'Check for new games'}
+        </button>
+      </div>
+      {checkNote && <p className="muted small">{checkNote}</p>}
       <p className="muted small">
         Auto-reviewed for <strong>{username}</strong> on the server at depth {depth}. New games appear within about 10
         minutes. Open one before the server gets to it and your browser reviews it instead.{' '}

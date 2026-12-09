@@ -3,10 +3,11 @@ import { GameList } from './components/GameList'
 import { MyGames } from './components/MyGames'
 import { ChessAccount } from './components/ChessAccount'
 import { Admin } from './components/Admin'
-import { fetchMe, type Me } from './lib/api'
+import { fetchMe, fetchStoredReview, type Me } from './lib/api'
+import { ExtensionPanel } from './components/ExtensionPanel'
 import { Review } from './components/Review'
 import { Drills } from './components/Drills'
-import type { GameSummary } from './lib/chesscom'
+import { findGame, type GameSummary } from './lib/chesscom'
 import { dueDrills } from './lib/drills'
 
 type View =
@@ -32,6 +33,30 @@ export default function App() {
 
   useEffect(() => {
     void fetchMe().then(setMe)
+  }, [])
+
+  // The browser extension opens /?game=<chess.com link>&white=..&black=..&date=..
+  const [linkNote, setLinkNote] = useState('')
+  useEffect(() => {
+    const params = new URLSearchParams(location.search)
+    const gameUrl = params.get('game')
+    if (!gameUrl) return
+    history.replaceState(null, '', location.pathname)
+    setLinkNote('Finding that game on chess.com…')
+    void (async () => {
+      try {
+        const me = await fetchMe()
+        const mine = me?.chessUsername ?? localStorage.getItem('fishbowl.username') ?? ''
+        const players = [params.get('white') ?? '', params.get('black') ?? '']
+        const game = await findGame(gameUrl, players, params.get('date'), mine)
+        // Use the server's deep review when it already has one.
+        const stored = await fetchStoredReview(game.url).then(() => true, () => false)
+        setLinkNote('')
+        setView({ name: 'review', game, stored })
+      } catch (e) {
+        setLinkNote(e instanceof Error ? e.message : String(e))
+      }
+    })()
   }, [])
 
   // Set before rendering so the board's arrows pick up the new theme colour on this render.
@@ -69,6 +94,11 @@ export default function App() {
       <main>
         {view.name === 'games' && (
           <>
+            {linkNote && (
+              <section className="panel my-games">
+                <p>{linkNote}</p>
+              </section>
+            )}
             {me?.approved && (!me.chessUsername || editingAccount) && (
               <ChessAccount
                 current={me.chessUsername}
@@ -89,6 +119,7 @@ export default function App() {
               />
             )}
             <GameList onPick={(game) => setView({ name: 'review', game })} />
+            <ExtensionPanel />
           </>
         )}
         {view.name === 'admin' && <Admin />}

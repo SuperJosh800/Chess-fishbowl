@@ -1,0 +1,15 @@
+.fishbowl-review {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 2147483647;
+  padding: 10px 16px;
+  border: none;
+  border-radius: 10px;
+  background: #ff3ea5;
+  color: #fff;
+  font: 600 15px system-ui, sans-serif;
+  cursor: pointer;
+  box-shadow: 0 4px 18px #0007;
+}
+.fishbowl-review:hover { filter: brightness(1.1); }

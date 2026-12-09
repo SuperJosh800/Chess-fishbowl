@@ -153,6 +153,7 @@ const TYPES: Record<string, string> = {
   '.wasm': 'application/wasm',
   '.json': 'application/json',
   '.png': 'image/png',
+  '.zip': 'application/zip',
 }
 
 async function serveStatic(res: ServerResponse, pathname: string) {

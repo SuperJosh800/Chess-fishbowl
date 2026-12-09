@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "Review in Fishbowl",
+  "version": "1.0.0",
+  "description": "Adds a Review in Fishbowl button to chess.com game pages.",
+  "content_scripts": [
+    {
+      "matches": ["https://www.chess.com/*"],
+      "js": ["content.js"],
+      "css": ["content.css"]
+    }
+  ]
+}

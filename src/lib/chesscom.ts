@@ -45,20 +45,54 @@ export async function fetchRecentGames(username: string, limit = 40): Promise<Ga
     const month = (await res.json()) as { games: ApiGame[] }
     for (const g of month.games) {
       if (g.rules !== 'chess' || !g.pgn) continue
-      games.push({
-        url: g.url,
-        pgn: g.pgn,
-        endTime: g.end_time,
-        timeClass: g.time_class,
-        white: g.white,
-        black: g.black,
-        userColor: g.white.username.toLowerCase() === name ? 'white' : 'black',
-        chessComAccuracy: g.accuracies,
-      })
+      games.push(toSummary(g, name))
     }
     if (games.length >= limit) break
   }
   return games.sort((a, b) => b.endTime - a.endTime).slice(0, limit)
+}
+
+function toSummary(g: ApiGame, me: string): GameSummary {
+  return {
+    url: g.url,
+    pgn: g.pgn ?? '',
+    endTime: g.end_time,
+    timeClass: g.time_class,
+    white: g.white,
+    black: g.black,
+    // Someone who didn't play in the game sees it from White's side.
+    userColor: g.black.username.toLowerCase() === me ? 'black' : 'white',
+    chessComAccuracy: g.accuracies,
+  }
+}
+
+type Month = [year: string, month: string]
+const monthOf = (d: Date): Month => [String(d.getUTCFullYear()), String(d.getUTCMonth() + 1).padStart(2, '0')]
+
+/**
+ * Finds one finished game from its chess.com link (as sent by the browser extension) by looking
+ * through the players' monthly archives. `date` is the PGN date, e.g. "2026.12.09".
+ */
+export async function findGame(gameUrl: string, players: string[], date: string | null, me: string): Promise<GameSummary> {
+  const id = /(\d+)\/?$/.exec(gameUrl)?.[1]
+  if (!id) throw new Error('That is not a chess.com game link.')
+  const d = date && /^(\d{4})\.(\d{2})/.exec(date)
+  // A game can end in the month after it started; without a date, look at this month and last.
+  const months: Month[] = d
+    ? [monthOf(new Date(Date.UTC(+d[1], +d[2] - 1, 1))), monthOf(new Date(Date.UTC(+d[1], +d[2], 1)))]
+    : [monthOf(new Date()), monthOf(new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() - 1, 1)))]
+  const self = me.trim().toLowerCase()
+  const names = [...new Set([...players, me].map((n) => n.trim().toLowerCase()).filter(Boolean))]
+  for (const name of names) {
+    for (const [year, month] of months) {
+      const res = await fetch(`${API}/${encodeURIComponent(name)}/games/${year}/${month}`)
+      if (!res.ok) continue
+      const { games } = (await res.json()) as { games: ApiGame[] }
+      const game = games.find((g) => g.url.endsWith(`/${id}`) && g.pgn)
+      if (game) return toSummary(game, self)
+    }
+  }
+  throw new Error("Couldn't find that game. chess.com adds finished games to its archive within a minute or two, so try again shortly.")
 }
 
 /** "win" | "loss" | "draw" from the searched-for player's point of view. */

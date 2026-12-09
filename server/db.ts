@@ -123,9 +123,17 @@ export function queueGame(username: string, game: GameSummary) {
   return result.changes > 0
 }
 
-/** Drops queued games that aged past the limit before the server reached them. */
-export function dropStaleQueued() {
+/** Stored reviews of games that ended more than this many days ago are deleted. */
+export const KEEP_DAYS = Number(process.env.KEEP_DAYS ?? 7)
+
+/**
+ * Drops queued games that aged past MAX_AGE_DAYS before the server reached them, and every
+ * game older than KEEP_DAYS. Deleted games are not re-queued, since they are past the age limit.
+ */
+export function dropOldGames() {
   db.prepare(`DELETE FROM games WHERE status = 'queued' AND end_time < ?`).run(cutoff())
+  const keepFrom = Math.floor(Date.now() / 1000) - KEEP_DAYS * 86_400
+  return Number(db.prepare(`DELETE FROM games WHERE status != 'analysing' AND end_time < ?`).run(keepFrom).changes)
 }
 
 export function gamesFor(username: string) {

@@ -16,18 +16,22 @@ services:
     mem_limit: 256m
 
   # Auto-reviews approved players' games with Stockfish. `cpus` is the hard cap on the box:
-  # 1.0 is one of your four threads (25%). Keep THREADS in .env at or below it.
+  # 2.0 is two of your four threads (50%). Keep CONCURRENCY × THREADS at or below it.
+  # Each running game needs about HASH_MB + 100 MB of memory.
   worker:
     image: ghcr.io/superjosh800/chess-fishbowl:latest
     command: ["node", "server/worker.ts"]
     restart: unless-stopped
+    environment:
+      # Two games at once unless .env says otherwise.
+      - CONCURRENCY=${CONCURRENCY:-2}
     env_file:
       - path: .env
         required: false
     volumes:
       - data:/data
-    cpus: 1.0
-    mem_limit: 512m
+    cpus: 2.0
+    mem_limit: 1g
 
 volumes:
   data:

@@ -247,3 +247,4 @@ h2 { margin: 8px 0; font-size: 1.15rem; }
 .admin-users td { padding: 6px 4px; border-bottom: 1px solid var(--surface-3); word-break: break-all; }
 .admin-users select { padding: 4px 6px; }
 .admin-users td:last-child { text-align: right; }
+.link.inline { display: inline; align-self: auto; text-decoration: underline; font-size: inherit; }

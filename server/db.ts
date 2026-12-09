@@ -12,7 +12,7 @@ db.exec(`
   PRAGMA busy_timeout = 5000;
   CREATE TABLE IF NOT EXISTS users (
     email TEXT PRIMARY KEY,
-    chess_username TEXT NOT NULL,
+    chess_username TEXT NOT NULL,  -- '' until the user adds their chess.com account
     added_at INTEGER NOT NULL,
     depth INTEGER NOT NULL DEFAULT 22
   );
@@ -67,11 +67,21 @@ export function listUsers() {
     .all() as { email: string; chess_username: string; depth: number; done: number; queued: number }[]
 }
 
-export function saveUser(email: string, chessUsername: string, depth: number) {
+/**
+ * Approves an email (or changes its depth). The chess.com username is left as it is unless one is
+ * given; a new user starts with none and adds their own.
+ */
+export function saveUser(email: string, depth: number, chessUsername?: string) {
   db.prepare(
-    `INSERT INTO users (email, chess_username, added_at, depth) VALUES (?, ?, ?, ?)
-     ON CONFLICT (email) DO UPDATE SET chess_username = excluded.chess_username, depth = excluded.depth`,
-  ).run(email, chessUsername, Date.now(), depth)
+    `INSERT INTO users (email, chess_username, added_at, depth) VALUES (?, '', ?, ?)
+     ON CONFLICT (email) DO UPDATE SET depth = excluded.depth`,
+  ).run(email, Date.now(), depth)
+  if (chessUsername !== undefined) setChessUsername(email, chessUsername)
+}
+
+/** '' means the user has not added their chess.com account yet. */
+export function setChessUsername(email: string, chessUsername: string) {
+  db.prepare('UPDATE users SET chess_username = ? WHERE email = ?').run(chessUsername, email)
 }
 
 export function removeUser(email: string) {
@@ -80,7 +90,7 @@ export function removeUser(email: string) {
 
 /** Usernames that at least one approved user has; only these get analysed. */
 export function watchedUsernames() {
-  return (db.prepare('SELECT DISTINCT chess_username FROM users').all() as { chess_username: string }[]).map(
+  return (db.prepare(`SELECT DISTINCT chess_username FROM users WHERE chess_username != ''`).all() as { chess_username: string }[]).map(
     (r) => r.chess_username,
   )
 }

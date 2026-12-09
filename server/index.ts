@@ -4,7 +4,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { createPublicKey, verify, type KeyObject } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { extname, join, normalize } from 'node:path'
-import { ADMIN_EMAIL, DEFAULT_DEPTH, DEPTHS, gamesFor, getGame, getUser, listUsers, removeUser, saveUser } from './db.ts'
+import { ADMIN_EMAIL, DEFAULT_DEPTH, DEPTHS, gamesFor, getGame, getUser, listUsers, removeUser, saveUser, setChessUsername } from './db.ts'
 
 const PORT = Number(process.env.PORT ?? 8080)
 const STATIC_DIR = process.env.STATIC_DIR ?? 'dist'
@@ -68,11 +68,26 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
   const user = getUser(email)
 
   if (url.pathname === '/api/me') {
-    return json(res, 200, { email, isAdmin, chessUsername: user?.chess_username ?? null, depth: user?.depth ?? null })
+    if (req.method === 'POST') {
+      if (!user) return json(res, 403, { error: 'Auto review is not turned on for you' })
+      const chess = String((await readJson(req)).chessUsername ?? '').trim().toLowerCase()
+      if (!/^[a-z0-9_-]+$/.test(chess)) return json(res, 400, { error: 'Enter your chess.com username' })
+      const check = await fetch(`https://api.chess.com/pub/player/${chess}`)
+      if (check.status === 404) return json(res, 400, { error: `No chess.com player called "${chess}"` })
+      setChessUsername(email, chess)
+      return json(res, 200, { email, isAdmin, approved: true, chessUsername: chess, depth: user.depth })
+    }
+    return json(res, 200, {
+      email,
+      isAdmin,
+      approved: Boolean(user),
+      chessUsername: user?.chess_username || null,
+      depth: user?.depth ?? null,
+    })
   }
 
   if (url.pathname === '/api/games') {
-    if (!user) return json(res, 403, { error: 'Auto review is not turned on for you' })
+    if (!user?.chess_username) return json(res, 403, { error: 'Auto review is not turned on for you' })
     const games = gamesFor(user.chess_username).map((g) => ({ ...JSON.parse(g.summary), status: g.status }))
     return json(res, 200, games)
   }
@@ -90,13 +105,15 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     if (req.method === 'POST') {
       const body = await readJson(req)
       const target = String(body.email ?? '').trim().toLowerCase()
-      const chess = String(body.chessUsername ?? '').trim().toLowerCase()
       const depth = Number(body.depth ?? DEFAULT_DEPTH)
-      if (!target.includes('@') || !/^[a-z0-9_-]+$/.test(chess)) {
-        return json(res, 400, { error: 'Enter an email and a chess.com username' })
-      }
+      if (!target.includes('@')) return json(res, 400, { error: 'Enter an email' })
       if (!DEPTHS.includes(depth)) return json(res, 400, { error: `Depth must be one of ${DEPTHS.join(', ')}` })
-      saveUser(target, chess, depth)
+      // The admin may also fix a username; leaving it out keeps the one the user chose.
+      const chess = body.chessUsername === undefined ? undefined : String(body.chessUsername).trim().toLowerCase()
+      if (chess !== undefined && chess !== '' && !/^[a-z0-9_-]+$/.test(chess)) {
+        return json(res, 400, { error: 'That is not a valid chess.com username' })
+      }
+      saveUser(target, depth, chess)
     } else if (req.method === 'DELETE') {
       removeUser((url.searchParams.get('email') ?? '').toLowerCase())
     }

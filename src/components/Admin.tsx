@@ -5,11 +5,10 @@ import { approveUser, listApproved, removeApproved, type ApprovedUser } from '..
 const DEPTHS = [18, 20, 22, 24, 26]
 const DEPTH_NOTE: Record<number, string> = { 18: 'fast', 20: '', 22: 'default', 24: 'slow', 26: 'very slow' }
 
-/** Lets the admin choose who gets server-side auto review, and for which chess.com account. */
+/** Lets the admin choose who gets server-side auto review and how deep. Users add their own chess.com account. */
 export function Admin() {
   const [users, setUsers] = useState<ApprovedUser[]>([])
   const [email, setEmail] = useState('')
-  const [chess, setChess] = useState('')
   const [depth, setDepth] = useState(22)
   const [error, setError] = useState('')
 
@@ -23,9 +22,8 @@ export function Admin() {
 
   function add(e: React.FormEvent) {
     e.preventDefault()
-    void run(approveUser(email, chess, depth)).then(() => {
+    void run(approveUser(email, depth)).then(() => {
       setEmail('')
-      setChess('')
       setDepth(22)
     })
   }
@@ -34,12 +32,11 @@ export function Admin() {
     <section className="panel admin">
       <h2>Auto review access</h2>
       <p className="muted small">
-        People listed here get their chess.com games analysed by the server. They still need to be allowed into the
-        site in Cloudflare Access with the same email.
+        People listed here get their chess.com games analysed by the server. They add their own chess.com account
+        after logging in. They still need to be allowed into the site in Cloudflare Access with the same email.
       </p>
       <form className="admin-form" onSubmit={add}>
         <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="their email" required />
-        <input value={chess} onChange={(e) => setChess(e.target.value)} placeholder="chess.com username" required autoCapitalize="off" spellCheck={false} />
         <DepthSelect value={depth} onChange={setDepth} />
         <button>Give access</button>
       </form>
@@ -58,9 +55,9 @@ export function Admin() {
           {users.map((u) => (
             <tr key={u.email}>
               <td>{u.email}</td>
-              <td>{u.chess_username}</td>
+              <td>{u.chess_username || <span className="muted">not added yet</span>}</td>
               <td>
-                <DepthSelect value={u.depth} onChange={(d) => void run(approveUser(u.email, u.chess_username, d))} />
+                <DepthSelect value={u.depth} onChange={(d) => void run(approveUser(u.email, d))} />
               </td>
               <td>
                 {u.done}

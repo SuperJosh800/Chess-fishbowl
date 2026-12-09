@@ -4,7 +4,8 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { createPublicKey, verify, type KeyObject } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { extname, join, normalize } from 'node:path'
-import { ADMIN_EMAIL, DEFAULT_DEPTH, DEPTHS, gamesFor, getGame, getUser, listUsers, removeUser, saveUser, setChessUsername } from './db.ts'
+import { ADMIN_EMAIL, DEFAULT_DEPTH, DEPTHS, gamesFor, getGame, getUser, listUsers, queueGame, removeUser, saveUser, setChessUsername } from './db.ts'
+import { fetchRecentGames } from '../src/lib/chesscom.ts'
 
 const PORT = Number(process.env.PORT ?? 8080)
 const STATIC_DIR = process.env.STATIC_DIR ?? 'dist'
@@ -14,6 +15,11 @@ const TEAM_DOMAIN = process.env.CF_TEAM_DOMAIN ?? ''
 const ACCESS_AUD = process.env.CF_ACCESS_AUD ?? ''
 /** Local testing only: treat every request as this email when no Access team is configured. */
 const DEV_EMAIL = process.env.DEV_EMAIL ?? ''
+
+/** Same as the worker's setting: how many recent games a check looks at. */
+const RECENT_GAMES = Number(process.env.RECENT_GAMES ?? 20)
+/** "Check for new games" may run once a minute per person, to stay polite to chess.com. */
+const lastCheck = new Map<string, number>()
 
 let keys = new Map<string, KeyObject>()
 
@@ -84,6 +90,17 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
       chessUsername: user?.chess_username || null,
       depth: user?.depth ?? null,
     })
+  }
+
+  if (url.pathname === '/api/check' && req.method === 'POST') {
+    if (!user?.chess_username) return json(res, 403, { error: 'Auto review is not turned on for you' })
+    const wait = 60_000 - (Date.now() - (lastCheck.get(email) ?? 0))
+    if (wait > 0) return json(res, 429, { error: `Checked just now. Try again in ${Math.ceil(wait / 1000)}s.` })
+    lastCheck.set(email, Date.now())
+    const games = await fetchRecentGames(user.chess_username, RECENT_GAMES)
+    // The worker picks newest games first, so these jump to the front of the queue.
+    const added = games.filter((g) => queueGame(user.chess_username, g)).length
+    return json(res, 200, { added })
   }
 
   if (url.pathname === '/api/games') {

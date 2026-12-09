@@ -231,8 +231,9 @@ h2 { margin: 8px 0; font-size: 1.15rem; }
 
 /* On phones the nav sits under the logo and fills the width. */
 @media (max-width: 520px) {
-  nav { flex: 1 1 100%; }
+  nav { flex: 1 1 100%; flex-wrap: wrap; }
   nav button { flex: 1; padding: 8px 10px; }
+  nav select { flex: 1 1 100%; }
 }
 
 .my-games { margin-bottom: 16px; }
@@ -248,3 +249,5 @@ h2 { margin: 8px 0; font-size: 1.15rem; }
 .admin-users select { padding: 4px 6px; }
 .admin-users td:last-child { text-align: right; }
 .link.inline { display: inline; align-self: auto; text-decoration: underline; font-size: inherit; }
+.my-games-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.my-games-head h2 { margin: 0; }

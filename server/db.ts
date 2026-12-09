@@ -95,10 +95,12 @@ export function watchedUsernames() {
   )
 }
 
+/** Queues a game unless it is already known. Returns true when it was new. */
 export function queueGame(username: string, game: GameSummary) {
-  db.prepare(
-    `INSERT OR IGNORE INTO games (url, username, end_time, summary, status) VALUES (?, ?, ?, ?, 'queued')`,
-  ).run(game.url, username, game.endTime, JSON.stringify(game))
+  const result = db
+    .prepare(`INSERT OR IGNORE INTO games (url, username, end_time, summary, status) VALUES (?, ?, ?, ?, 'queued')`)
+    .run(game.url, username, game.endTime, JSON.stringify(game))
+  return result.changes > 0
 }
 
 export function gamesFor(username: string) {

@@ -1,11 +1,18 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { GameList } from './components/GameList'
+import { MyGames } from './components/MyGames'
+import { Admin } from './components/Admin'
+import { fetchMe, type Me } from './lib/api'
 import { Review } from './components/Review'
 import { Drills } from './components/Drills'
 import type { GameSummary } from './lib/chesscom'
 import { dueDrills } from './lib/drills'
 
-type View = { name: 'games' } | { name: 'review'; game: GameSummary } | { name: 'drills' }
+type View =
+  | { name: 'games' }
+  | { name: 'review'; game: GameSummary; stored?: boolean }
+  | { name: 'drills' }
+  | { name: 'admin' }
 
 const THEMES = { neon: 'Neon', aquarium: 'Aquarium', paper: 'Paper', mono: 'Mono' }
 type Theme = keyof typeof THEMES
@@ -18,7 +25,12 @@ function initialTheme(): Theme {
 export default function App() {
   const [view, setView] = useState<View>({ name: 'games' })
   const [theme, setThemeState] = useState(initialTheme)
+  const [me, setMe] = useState<Me | null>(null)
   const due = view.name === 'drills' ? 0 : dueDrills().length
+
+  useEffect(() => {
+    void fetchMe().then(setMe)
+  }, [])
 
   // Set before rendering so the board's arrows pick up the new theme colour on this render.
   document.documentElement.dataset.theme = theme
@@ -34,12 +46,17 @@ export default function App() {
           🐟 Chess Fishbowl
         </button>
         <nav>
-          <button className={view.name !== 'drills' ? 'active' : ''} onClick={() => setView({ name: 'games' })}>
+          <button className={view.name === 'games' || view.name === 'review' ? 'active' : ''} onClick={() => setView({ name: 'games' })}>
             Review
           </button>
           <button className={view.name === 'drills' ? 'active' : ''} onClick={() => setView({ name: 'drills' })}>
             Practice {due > 0 && <span className="pill">{due}</span>}
           </button>
+          {me?.isAdmin && (
+            <button className={view.name === 'admin' ? 'active' : ''} onClick={() => setView({ name: 'admin' })}>
+              Admin
+            </button>
+          )}
           <select value={theme} onChange={(e) => setTheme(e.target.value as Theme)} aria-label="Theme">
             {Object.entries(THEMES).map(([key, name]) => (
               <option key={key} value={key}>{name}</option>
@@ -48,9 +65,17 @@ export default function App() {
         </nav>
       </header>
       <main>
-        {view.name === 'games' && <GameList onPick={(game) => setView({ name: 'review', game })} />}
+        {view.name === 'games' && (
+          <>
+            {me?.chessUsername && (
+              <MyGames username={me.chessUsername} depth={me.depth ?? 22} onPick={(game) => setView({ name: 'review', game, stored: true })} />
+            )}
+            <GameList onPick={(game) => setView({ name: 'review', game })} />
+          </>
+        )}
+        {view.name === 'admin' && <Admin />}
         {view.name === 'review' && (
-          <Review game={view.game} onBack={() => setView({ name: 'games' })} onPractice={() => setView({ name: 'drills' })} />
+          <Review game={view.game} stored={view.stored} onBack={() => setView({ name: 'games' })} onPractice={() => setView({ name: 'drills' })} />
         )}
         {view.name === 'drills' && <Drills onBack={() => setView({ name: 'games' })} />}
       </main>

@@ -1,4 +1,5 @@
-// Talks to Stockfish (running in a Web Worker) over the UCI text protocol.
+// Talks to Stockfish over the UCI text protocol. In the browser Stockfish runs in a Web Worker;
+// on the server it is a native process (see server/stockfish.ts).
 
 export type Score = { cp: number } | { mate: number }
 
@@ -9,19 +10,32 @@ export type EngineLine = {
   pv: string[]
 }
 
-const ENGINE_URL = `${import.meta.env.BASE_URL}stockfish/stockfish-19-lite-single.js`
+/** How the engine's text protocol reaches Stockfish. */
+export type Transport = {
+  post: (command: string) => void
+  onLine: (listener: (line: string) => void) => void
+  terminate: () => void
+}
+
+function workerTransport(): Transport {
+  const worker = new Worker(`${import.meta.env.BASE_URL}stockfish/stockfish-19-lite-single.js`)
+  return {
+    post: (command) => worker.postMessage(command),
+    onLine: (listener) => (worker.onmessage = (e: MessageEvent<string>) => listener(e.data)),
+    terminate: () => worker.terminate(),
+  }
+}
 
 export class Engine {
-  private worker: Worker
+  private transport: Transport
   private listener: ((line: string) => void) | null = null
   private queue: Promise<unknown>
-  private ready: Promise<void>
 
-  constructor() {
-    this.worker = new Worker(ENGINE_URL)
-    this.worker.onmessage = (e: MessageEvent<string>) => this.listener?.(e.data)
-    this.ready = this.send(['uci', 'isready'], 'readyok').then(() => undefined)
-    this.queue = this.ready
+  /** `setup` holds extra UCI commands sent once at start, such as thread and hash limits. */
+  constructor(transport: Transport = workerTransport(), setup: string[] = []) {
+    this.transport = transport
+    transport.onLine((line) => this.listener?.(line))
+    this.queue = this.send(['uci', ...setup, 'isready'], 'readyok')
   }
 
   /** Analyses a position and returns the top `multipv` lines, best first. */
@@ -44,7 +58,7 @@ export class Engine {
   }
 
   terminate() {
-    this.worker.terminate()
+    this.transport.terminate()
   }
 
   private send(commands: string[], until: string, onLine?: (line: string) => void) {
@@ -56,7 +70,7 @@ export class Engine {
           resolve()
         }
       }
-      for (const command of commands) this.worker.postMessage(command)
+      for (const command of commands) this.transport.post(command)
     })
   }
 }

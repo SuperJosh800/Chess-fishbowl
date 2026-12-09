@@ -28,3 +28,6 @@ public/stockfish
 
 # Local Amp preview settings
 .amp/portals/
+
+# Local server database
+data/

@@ -21,6 +21,14 @@ const RECENT_GAMES = Number(process.env.RECENT_GAMES ?? 20)
 /** "Check for new games" may run once a minute per person, to stay polite to chess.com. */
 const lastCheck = new Map<string, number>()
 
+/** A free personal token from lichess.org/account/oauth/token (no scopes); Lichess's player database needs one. */
+const LICHESS_TOKEN = process.env.LICHESS_TOKEN ?? ''
+/** Explorer answers by query. Positions rarely change, so the oldest are dropped only when it is full. */
+const explorerCache = new Map<string, string>()
+const EXPLORER_CACHE_SIZE = 5000
+/** Lichess asks for one request at a time. */
+let explorerQueue: Promise<unknown> = Promise.resolve()
+
 let keys = new Map<string, KeyObject>()
 
 async function loadKeys() {
@@ -115,6 +123,37 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     if (game.status !== 'done') return json(res, 409, { error: 'Not analysed yet', status: game.status })
     res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'private, max-age=3600' })
     return res.end(game.review)
+  }
+
+  if (url.pathname === '/api/explorer') {
+    if (!LICHESS_TOKEN) return json(res, 503, { error: 'Lichess player stats are not set up on the server yet.' })
+    const query = new URLSearchParams({
+      fen: url.searchParams.get('fen') ?? '',
+      ratings: url.searchParams.get('ratings') ?? '',
+      speeds: 'blitz,rapid,classical',
+      moves: '10',
+      topGames: '0',
+      recentGames: '0',
+    })
+    const key = query.toString()
+    let body = explorerCache.get(key)
+    if (!body) {
+      const request = explorerQueue.catch(() => undefined).then(() =>
+        fetch(`https://explorer.lichess.ovh/lichess?${key}`, {
+          headers: { authorization: `Bearer ${LICHESS_TOKEN}`, 'user-agent': 'Chess Fishbowl (chess.whosgaff.uk)' },
+        }),
+      )
+      explorerQueue = request
+      const result = await request
+      if (result.status === 429) return json(res, 429, { error: 'Lichess is busy. Try again in a minute.' })
+      if (!result.ok) return json(res, 502, { error: `Lichess answered ${result.status}.` })
+      const text = await result.text()
+      if (explorerCache.size >= EXPLORER_CACHE_SIZE) explorerCache.delete(explorerCache.keys().next().value!)
+      explorerCache.set(key, text)
+      body = text
+    }
+    res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'private, max-age=86400' })
+    return res.end(body)
   }
 
   if (url.pathname === '/api/admin/timing') {

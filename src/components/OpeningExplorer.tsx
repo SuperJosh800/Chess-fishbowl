@@ -5,6 +5,7 @@ import { Engine, type EngineLine } from '../lib/engine'
 import { formatScore, uciToSanLine } from '../lib/review'
 import { explainBest } from '../lib/explain'
 import { BOOK, nameFor } from '../lib/openingBook'
+import { OpeningStats } from './OpeningStats'
 
 /** A quick look first so suggestions show at once, then a deeper one that replaces it. */
 const QUICK_DEPTH = 10
@@ -60,10 +61,10 @@ export function OpeningExplorer() {
     if (opening) setSide(opening.side)
   }
 
-  /** Plays a move at the shown position, dropping any moves that came after it. */
-  function play(from: string, to: string, promotion = 'q') {
+  /** Plays a move (SAN, or squares) at the shown position, dropping any moves that came after it. */
+  function play(move: string | { from: string; to: string; promotion?: string }) {
     try {
-      const san = new Chess(fen).move({ from, to, promotion }).san
+      const san = new Chess(fen).move(move).san
       setMoves([...moves.slice(0, ply), san])
       setPly(ply + 1)
       return true
@@ -93,7 +94,7 @@ export function OpeningExplorer() {
           evaluation={best?.score}
           arrows={best ? [{ startSquare: best.pv[0].slice(0, 2), endSquare: best.pv[0].slice(2, 4), color: '#81b64ccc' }] : []}
           squareStyles={lastUci ? { [lastUci.slice(0, 2)]: lastMove, [lastUci.slice(2, 4)]: lastMove } : {}}
-          onMove={(from, to) => play(from, to)}
+          onMove={(from, to) => play({ from, to, promotion: 'q' })}
         />
         <div className="nav">
           <button onClick={() => setPly(0)} aria-label="Start">⏮</button>
@@ -157,7 +158,7 @@ export function OpeningExplorer() {
                 const sans = uciToSanLine(fen, l.pv, 6)
                 return (
                   <li key={l.pv[0]}>
-                    <button className="top-move" onClick={() => play(l.pv[0].slice(0, 2), l.pv[0].slice(2, 4), l.pv[0][4])}>
+                    <button className="top-move" onClick={() => play({ from: l.pv[0].slice(0, 2), to: l.pv[0].slice(2, 4), promotion: l.pv[0][4] })}>
                       <strong>{sans[0]}</strong>
                       <span className="score">{formatScore(l.score)}</span>
                       <span className="muted small">{sans.slice(1).join(' ')}</span>
@@ -170,6 +171,7 @@ export function OpeningExplorer() {
           )}
           {analysis?.fen === fen && <p className="muted small">Depth {analysis.depth}{analysis.depth < DEPTH ? ', going deeper…' : ''} · click a move to play it.</p>}
         </div>
+        {!over && <OpeningStats fen={fen} onPlay={play} />}
       </aside>
     </div>
   )

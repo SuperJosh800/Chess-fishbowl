@@ -289,3 +289,18 @@ h2 { margin: 8px 0; font-size: 1.15rem; }
 .top-move .small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .top-moves .reason { margin: 4px 2px 0; }
 .explorer .row select { flex: 1 1 160px; min-width: 0; }
+.db { border-top: 1px solid var(--border); padding-top: 12px; }
+.db-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.db-head h3 { margin: 0; }
+.db-head select { min-width: 0; flex: 0 1 auto; padding: 4px 6px; font-size: 0.85rem; }
+.db-moves { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+.db-moves tr { cursor: pointer; }
+.db-moves tr:hover { background: var(--surface-2); }
+.db-moves td { padding: 4px 4px; white-space: nowrap; }
+.db-san { color: var(--text); font-weight: 700; }
+.db-pct, .db-count { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+.db-bar-cell { width: 45%; }
+.db-bar { display: flex; height: 16px; border-radius: 4px; overflow: hidden; font-size: 0.65rem; line-height: 16px; text-align: center; }
+.db-bar .white { background: #eeeeee; color: #222; }
+.db-bar .draw { background: #8a8a8a; color: #fff; }
+.db-bar .black { background: #222; color: #ddd; }

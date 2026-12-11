@@ -14,6 +14,10 @@ import { clockAt, formatClock, formatTimeControl, parseClocks, timeUsed } from '
 /** `stored` loads the server's deep review instead of running Stockfish in the browser. */
 type Props = { game: GameSummary; stored?: boolean; onBack: () => void; onPractice: () => void }
 
+/** Depths the browser can review at, with a rough time for a 40-move game on a laptop. */
+const BROWSER_DEPTHS: Record<number, string> = { 14: 'Quick, about 30s', 18: 'Normal, 1–2 min', 20: 'Deep, 2–4 min', 22: 'Deepest, 5+ min' }
+const SAVED_DEPTH = 'fishbowl.browserDepth'
+
 const SUMMARY_LABELS: Label[] = ['brilliant', 'great', 'best', 'excellent', 'good', 'inaccuracy', 'mistake', 'miss', 'blunder']
 
 export function Review({ game, stored = false, onBack, onPractice }: Props) {
@@ -23,12 +27,16 @@ export function Review({ game, stored = false, onBack, onPractice }: Props) {
   const [ply, setPly] = useState(-1)
   const [added, setAdded] = useState<number | null>(null)
   const listRef = useRef<HTMLDivElement>(null)
+  const [depth, setDepth] = useState(() => {
+    const saved = Number(localStorage.getItem(SAVED_DEPTH))
+    return saved in BROWSER_DEPTHS ? saved : 18
+  })
 
   useEffect(() => {
     const engine = stored ? null : new Engine()
     let cancelled = false
     const job = engine
-      ? reviewGame(game.pgn, engine, (done, total) => !cancelled && setProgress(done / total))
+      ? reviewGame(game.pgn, engine, (done, total) => !cancelled && setProgress(done / total), depth)
       : fetchStoredReview(game.url)
     job
       .then((r) => {
@@ -41,7 +49,7 @@ export function Review({ game, stored = false, onBack, onPractice }: Props) {
       cancelled = true
       engine?.terminate()
     }
-  }, [game, stored])
+  }, [game, stored, depth])
 
   useEffect(() => {
     if (!review) return
@@ -93,7 +101,21 @@ export function Review({ game, stored = false, onBack, onPractice }: Props) {
         <div className="progress">
           <div style={{ width: `${progress * 100}%` }} />
         </div>
-        <p className="muted">Stockfish is running in your browser. This takes about a minute.</p>
+        <p className="muted">Stockfish is running in your browser at depth {depth}. Deeper finds more but takes longer.</p>
+        <select
+          value={depth}
+          aria-label="Review depth"
+          onChange={(e) => {
+            const next = Number(e.target.value)
+            localStorage.setItem(SAVED_DEPTH, String(next))
+            setProgress(0)
+            setDepth(next)
+          }}
+        >
+          {Object.entries(BROWSER_DEPTHS).map(([d, note]) => (
+            <option key={d} value={d}>Depth {d} ({note})</option>
+          ))}
+        </select>
         <button onClick={onBack}>Cancel</button>
       </section>
     )
@@ -144,6 +166,7 @@ export function Review({ game, stored = false, onBack, onPractice }: Props) {
           <ModeBadge mode={game.timeClass || modeFromPgn(game.pgn)} large />
           {review.opening && <p className="opening">{review.opening}</p>}
         </div>
+        {!stored && <p className="muted small">Reviewed in your browser at depth {depth}.</p>}
         {clocks && (
           <p className="opening">
             {formatTimeControl(clocks)} · game took {formatClock(clocks.spent.reduce((a, b) => a + b, 0))} · {white}{' '}

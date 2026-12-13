@@ -288,7 +288,6 @@ h2 { margin: 8px 0; font-size: 1.15rem; }
 .top-move .score { font-variant-numeric: tabular-nums; color: var(--accent); min-width: 44px; }
 .top-move .small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .top-moves .reason { margin: 4px 2px 0; }
-.explorer .row select { flex: 1 1 160px; min-width: 0; }
 .db { border-top: 1px solid var(--border); padding-top: 12px; }
 .db-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
 .db-head h3 { margin: 0; }
@@ -304,3 +303,18 @@ h2 { margin: 8px 0; font-size: 1.15rem; }
 .db-bar .white { background: #eeeeee; color: #222; }
 .db-bar .draw { background: #8a8a8a; color: #fff; }
 .db-bar .black { background: #222; color: #ddd; }
+.explorer-opening { width: 100%; min-width: 0; }
+.segmented { display: flex; flex: 1; background: var(--surface-2); border-radius: var(--radius); padding: 3px; gap: 3px; }
+.segmented button { flex: 1; background: none; color: var(--muted); padding: 6px 8px; }
+.segmented button.on { background: var(--accent); color: #fff; }
+.explorer-line { max-height: 96px; overflow-y: auto; align-content: flex-start; }
+.turn-banner { font-weight: 700; padding: 8px 10px; border-radius: var(--radius); background: color-mix(in srgb, var(--accent) 15%, transparent); border-left: 3px solid var(--accent); }
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); }
+.tabs button { flex: 1; white-space: nowrap; background: none; color: var(--muted); border-radius: var(--radius) var(--radius) 0 0; padding: 8px; border-bottom: 2px solid transparent; }
+.tabs button.on { color: var(--text); border-bottom-color: var(--accent); }
+.tab-body { min-height: 230px; display: flex; flex-direction: column; gap: 6px; }
+.top-move.placeholder { color: var(--muted); min-height: 40px; align-items: center; }
+.tab-body .reason { margin: 0; min-height: 1.2em; }
+.tab-body .db { border-top: none; padding-top: 0; }
+details.openings > summary { cursor: pointer; font-family: var(--heading-font); font-weight: 700; font-size: 1.1rem; }
+details.openings[open] > summary { margin-bottom: 8px; }

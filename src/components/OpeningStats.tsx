@@ -36,7 +36,7 @@ export function OpeningStats({ fen, onPlay }: Props) {
   return (
     <div className="db">
       <div className="db-head">
-        <h3>What people play</h3>
+        <span className="muted small">Games from</span>
         <select value={source} onChange={(e) => pick(e.target.value as Source)} aria-label="Games database">
           {Object.entries(SOURCES).map(([k, s]) => (
             <option key={k} value={k}>{s.name}</option>

@@ -45,8 +45,8 @@ export function Openings({ defaultUsername, onPractice }: Props) {
   }
 
   return (
-    <section className="panel openings">
-      <h2>Find leaks in my openings</h2>
+    <details className="panel openings">
+      <summary>Find leaks in my openings</summary>
       <p className="muted small">
         Looks at your last {GAMES} games, finds positions from your first 10 moves that you reach at least twice, and
         checks the move you usually play there with Stockfish.
@@ -110,6 +110,6 @@ export function Openings({ defaultUsername, onPractice }: Props) {
         </>
       )}
       {mode !== 'all' && <p className="muted small">Only <ModeBadge mode={mode} /> games.</p>}
-    </section>
+    </details>
   )
 }

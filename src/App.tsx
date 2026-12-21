@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { GameList } from './components/GameList'
 import { MyGames } from './components/MyGames'
 import { ChessAccount } from './components/ChessAccount'
@@ -19,6 +19,10 @@ type View =
   | { name: 'drills' }
   | { name: 'admin' }
   | { name: 'openings' }
+  | { name: 'room' }
+
+// three.js is large, so the 3D game only loads when somebody opens it.
+const RoomView = lazy(() => import('./room/RoomView'))
 
 const THEMES = { neon: 'Neon', aquarium: 'Aquarium', paper: 'Paper', mono: 'Mono' }
 type Theme = keyof typeof THEMES
@@ -29,7 +33,7 @@ function initialTheme(): Theme {
 }
 
 export default function App() {
-  const [view, setView] = useState<View>({ name: 'games' })
+  const [view, setView] = useState<View>(() => ({ name: new URLSearchParams(location.search).has('room') ? 'room' : 'games' }))
   const [theme, setThemeState] = useState(initialTheme)
   const [me, setMe] = useState<Me | null>(null)
   const [editingAccount, setEditingAccount] = useState(false)
@@ -64,11 +68,28 @@ export default function App() {
     })()
   }, [])
 
+  function openRoom() {
+    history.replaceState(null, '', `${location.pathname}?room=1`)
+    setView({ name: 'room' })
+  }
+  function leaveRoom() {
+    history.replaceState(null, '', location.pathname)
+    setView({ name: 'games' })
+  }
+
   // Set before rendering so the board's arrows pick up the new theme colour on this render.
   document.documentElement.dataset.theme = theme
   function setTheme(next: Theme) {
     localStorage.setItem('fishbowl.theme', next)
     setThemeState(next)
+  }
+
+  if (view.name === 'room') {
+    return (
+      <Suspense fallback={null}>
+        <RoomView onExit={leaveRoom} />
+      </Suspense>
+    )
   }
 
   return (
@@ -87,6 +108,7 @@ export default function App() {
           <button className={view.name === 'drills' ? 'active' : ''} onClick={() => setView({ name: 'drills' })}>
             Practice {due > 0 && <span className="pill">{due}</span>}
           </button>
+          <button onClick={openRoom}>3D game</button>
           {me?.isAdmin && (
             <button className={view.name === 'admin' ? 'active' : ''} onClick={() => setView({ name: 'admin' })}>
               Admin

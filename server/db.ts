@@ -111,12 +111,15 @@ export const MAX_AGE_DAYS = Number(process.env.MAX_AGE_DAYS ?? 3)
 /** Unix seconds; games that ended before this are too old for the server. */
 const cutoff = () => Math.floor(Date.now() / 1000) - MAX_AGE_DAYS * 86_400
 
+/** Game modes the server never auto-reviews, e.g. SKIP_MODES=bullet,daily. They can still be reviewed in the browser. */
+export const SKIP_MODES = (process.env.SKIP_MODES ?? 'bullet').split(',').map((m) => m.trim().toLowerCase()).filter(Boolean)
+
 /**
- * Queues a game unless it is already known or too old. Returns true when it was new.
+ * Queues a game unless it is already known, too old or in a skipped mode. Returns true when it was new.
  * Older games can still be reviewed in the browser from the normal game search.
  */
 export function queueGame(username: string, game: GameSummary) {
-  if (game.endTime < cutoff()) return false
+  if (game.endTime < cutoff() || SKIP_MODES.includes(game.timeClass)) return false
   const result = db
     .prepare(`INSERT OR IGNORE INTO games (url, username, end_time, summary, status) VALUES (?, ?, ?, ?, 'queued')`)
     .run(game.url, username, game.endTime, JSON.stringify(game))
@@ -132,6 +135,10 @@ export const KEEP_DAYS = Number(process.env.KEEP_DAYS ?? 7)
  */
 export function dropOldGames() {
   db.prepare(`DELETE FROM games WHERE status = 'queued' AND end_time < ?`).run(cutoff())
+  // Games queued before their mode was skipped.
+  for (const mode of SKIP_MODES) {
+    db.prepare(`DELETE FROM games WHERE status = 'queued' AND json_extract(summary, '$.timeClass') = ?`).run(mode)
+  }
   const keepFrom = Math.floor(Date.now() / 1000) - KEEP_DAYS * 86_400
   return Number(db.prepare(`DELETE FROM games WHERE status != 'analysing' AND end_time < ?`).run(keepFrom).changes)
 }

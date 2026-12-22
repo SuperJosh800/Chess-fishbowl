@@ -1,6 +1,7 @@
-"""Builds one person for the room: python build.py NAME WORK_DIR [TEXTURE_SIZE]
+"""Builds one person for the room: python build.py NAME WORK_DIR [TEXTURE_SIZE] [paint,dress,hands,mesh]
 
-Writes NAME.json and NAME.bin (raw meshes for people.mjs) and the skin's pictures.
+Writes NAME.json and NAME.bin (raw meshes for pack.mjs) and the skin's pictures. The steps can be run one at a
+time, `mesh` last; NAME `strands` writes the picture that all hair is cut from.
 """
 
 import json
@@ -166,8 +167,12 @@ def partner(who):
 def main():
     who, work = sys.argv[1], sys.argv[2]
     size = int(sys.argv[3]) if len(sys.argv) > 3 else 2048
-    steps = sys.argv[4].split(',') if len(sys.argv) > 4 else ['paint', 'dress', 'mesh']
+    steps = sys.argv[4].split(',') if len(sys.argv) > 4 else ['paint', 'dress', 'hands', 'mesh']
     os.makedirs(work, exist_ok=True)
+    if who == 'strands':
+        a = (hair.strands() * 255).round().astype(np.uint8)
+        Image.fromarray(np.dstack([a[..., 0]] * 3 + [a[..., 1]])).save(f'{work}/strands.webp', quality=80, method=6, exact=True)
+        return
     start = time.time()
     say = lambda *a: print(f'{who} {time.time() - start:5.0f}s', *a, flush=True)
     race = CAST[who]['shape']['race']
@@ -269,7 +274,10 @@ def main():
     whole = {k: [] for k in ('v', 'n', 'f', 'w', 'kind', 'ao', 'seam', 'tone')}
     count = 0
     corrections = []
+    covers = [p for p in parts if p['name'] in ('lapelL', 'lapelR', 'collar')]
     for p in parts:
+        if p['name'] == 'jacket':
+            p['f'] = p['f'][~hidden(p, covers)[np.where(p['f'] < 0, p['f'][:, :1], p['f'])].all(1)]
         x, w = p['shapes']['seated'], p['w']
         n = units(normals(x, p['f']))
         m, t = blended(rig, w, seat)
@@ -286,7 +294,7 @@ def main():
         whole['seam'].append(seams(p, tailor))
         whole['tone'].append(np.full(len(x), {'horn': 0, 'pearl': 1}.get(p['name'], 0)))
         if 'reaching' in p['shapes']:
-            corrections.append(folds(p, rig, posed['reaching'], rest, rest_n))
+            corrections.append({**folds(p, rig, posed['reaching'], rest, rest_n, covers), 'stand': straight(p, tailor, rest, rest_n)})
         count += len(x)
     say('clothes shaded')
     ids, wts = four(np.vstack(whole['w']))
@@ -302,8 +310,12 @@ def main():
 
     pad = pads(v, rig)
     round_ = lambda a: [round(float(x), 6) for x in a]
-    held, missed = hands.table(v, rig, pad, partner(who))
-    say('worst gap between a finger and a piece, mm:', round(max(m[:2].max() for k, m in missed.items() if k != 'deepest') * 1000, 2), 'hands into faces, mm:', np.round(missed['deepest'] * 1000, 1))
+    if 'hands' in steps:
+        held, missed = hands.table(v, rig, pad, partner(who))
+        say('worst gap between a finger and a piece, mm:', round(max(m[:2].max() for k, m in missed.items() if k != 'deepest') * 1000, 2), 'hands into faces, mm:', np.round(missed['deepest'] * 1000, 1))
+    else:
+        # Solving the hands is slow: keep the last ones while working on something else.
+        held = json.load(open(f'{work}/{who}.json'))['figure']['hands']
 
     def bend(posed_, s):
         at_ = posed_[1]
@@ -345,7 +357,33 @@ def seams(p, tailor):
     return np.clip(1 - far / 0.012, 0, 1)
 
 
-def folds(p, rig, posed, rest, rest_n):
+def hidden(p, covers):
+    """Which points of the jacket lie well under a lapel or the collar, where they would only poke through."""
+    from meshes import border_of
+
+    x = p['shapes']['seated']
+    out = np.zeros(len(x), bool)
+    for c in covers:
+        on = Surface(c['shapes']['seated'], c['f'])
+        near, n, _ = on.nearest(x)
+        rim = c['shapes']['seated'][np.unique(border_of(c['f']))]
+        far = np.linalg.norm(near - x, axis=1)
+        out |= (far < 0.016) & (((x - near) * n).sum(1) < 0) & (cKDTree(rim).query(near)[0] > 0.008)
+    return out
+
+
+def straight(p, tailor, rest, rest_n):
+    """From the shape settled for sitting back to the one it was cut to, for standing up."""
+    v, w = p['v'], p['w']
+    if p['name'] not in ('jacket', 'trousers', 'flapL', 'flapR', 'horn', 'lapelL', 'lapelR'):
+        return np.zeros_like(v), np.zeros_like(v)
+    arm = w[:, [ID[f'{b}{k}'] for b in ('upper', 'upperTwist', 'fore', 'foreTwist', 'hand') for k in 'LR']].sum(1)
+    much = 1.0 if p['name'] == 'trousers' else (1 - smooth(0.05, 0.4, arm)) * smooth(tailor.y['chest'] + 0.02, tailor.button + 0.04, v[:, 1])
+    much = np.broadcast_to(much, len(v))[:, None]
+    return (v - rest) * much, (units(normals(v, p['f'])) - rest_n) * much
+
+
+def folds(p, rig, posed, rest, rest_n, covers):
     """What a sleeve does when folded up tight or stretched out, as offsets from its seated shape, for both sides."""
     x, w, v = p['shapes']['reaching'], p['w'], p['v']
     keys = ('foldL', 'foldR', 'reachL', 'reachR')
@@ -361,6 +399,8 @@ def folds(p, rig, posed, rest, rest_n):
     # Only the arm and shoulder of that side; the body of the jacket stays as it is.
     arm = w[:, [ID[f'{b}{k}'] for b in ('clav', 'upper', 'upperTwist', 'fore', 'foreTwist') for k in 'LR']].sum(1)
     much = smooth(0.05, 0.6, arm)[:, None] * (0 if p['name'] in ('collar', 'lapelL', 'lapelR', 'welt', 'flapL', 'flapR') else 1)
+    # Under the lapels it stays put with them.
+    much = much * smooth(0.012, 0.05, cKDTree(np.vstack([c['v'] for c in covers])).query(v)[0])[:, None]
     size = np.linalg.norm(dp, axis=1)
     dp = dp * np.minimum(1, 0.06 / np.maximum(size, 1e-9))[:, None] * much
     dn = dn * much

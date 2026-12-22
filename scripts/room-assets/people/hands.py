@@ -190,6 +190,7 @@ def lying(hand, height, pitch, bend=1.0, tips=0.0005):
     return hand.solve(wish, x0, 0.004)
 
 
+TILT = 0.48  # how far the hands of a handshake point down
 SHAKE = angles([[0.25, -0.05, 0.35, 0.2], [0.42, 0, 0.5, 0.3], [0.65, 0.06, 0.65, 0.35], [0.7, 0.12, 0.65, 0.35]], [0.15, -0.1, 0.15, 0.2, 0.3])
 
 
@@ -306,28 +307,68 @@ def mirrored(solid_v, f):
 
 
 def clasped(pair, starts):
-    """Two right hands in each other. Places are from the middle of the clasp, +z towards the other person."""
+    """Two right hands in each other. Places are from the middle of the clasp, +z towards the other person.
+
+    The palms are brought together, thumb web to thumb web, and then every finger closes until it meets the other hand.
+    """
     from meshes import Surface
 
     round_ = np.array([-1.0, 1, -1])
-    first = lambda x: {'joints': x, 'wrist': np.array([-0.026, 0.022, -0.090]), 'turn': np.column_stack([[0, 0.95, 0.31], [-1.0, 0, 0], [0, -0.31, 0.95]])}
-    held = [first(x) for x in starts]
-    # Where the fingers end up on the other hand, in that hand's own space: round its outer edge and onto its back.
-    ends = np.array([[0.022, 0.03, 0.052], [-0.040, -0.004, 0.012], [-0.045, 0.008, 0.034], [-0.042, 0.018, 0.054], [-0.044, 0.016, 0.072]])
-    for i in range(4):
+    turn = np.column_stack([[0, np.cos(TILT), np.sin(TILT)], [-1.0, 0, 0], [0, -np.sin(TILT), np.cos(TILT)]])
+    web = np.array([0.0, 0.022, 0.004])
+    open_ = angles([[0.02, 0.02, 0.06, 0.03], [0.02, 0, 0.06, 0.03], [0.02, -0.02, 0.06, 0.03], [0.02, -0.04, 0.06, 0.03]], [0.0, 0.42, 0.1, -0.1, -0.1])
+    shut = angles([[0.75, 0.02, 1.05, 0.55], [0.85, 0, 1.15, 0.6], [0.95, -0.02, 1.2, 0.6], [1.05, -0.04, 1.2, 0.6]], [0.75, -0.1, 0.3, 0.45, 0.5])
+    held = [{'joints': open_.copy(), 'wrist': web - turn @ np.array([0.026, 0.0, 0.069]), 'turn': turn} for _ in pair]
+    far = 0.0
+
+    def skin(me, points=None):
+        x = held[me]
+        return pair[me].skin(x['joints']) @ turn.T + x['wrist'] - [far, 0, 0]
+
+    def deep(p, solid, room=0.0):
+        worst = 0.0
+        for q in p.tolist():
+            c, n, _, d = solid.tree.find_nearest(q, 0.03)
+            if c is not None and (q[0] - c[0]) * n[0] + (q[1] - c[1]) * n[1] + (q[2] - c[2]) * n[2] < 0:
+                worst = max(worst, d)
+        return worst
+
+    other = lambda me: Surface(skin(1 - me) * round_, pair[1 - me].f)
+    def palm(me):
+        h = pair[1 - me]
+        return Surface(skin(1 - me) * round_, h.f[(h.w[h.f][:, :, :4].sum(2) > 0.6).all(1)])
+
+    # Palms: apart until they no more than touch.
+    lo, hi = 0.0, 0.05
+    for _ in range(9):
+        far = (lo + hi) / 2
+        lo, hi = (far, hi) if max(deep(skin(m)[pair[m].w[:, :4].sum(1) > 0.6], palm(m)) for m in (0, 1)) > 0.006 else (lo, far)
+    far = hi
+    # Fingers: they close together, a little at a time, and each stops where it touches.
+    part = [[3 * f + 1 + i for i in range(3)] for f in range(5)]
+    slots = [np.r_[16:21]] + [np.r_[4 * f : 4 * f + 4] for f in range(4)]
+    done = np.zeros((2, 5), bool)
+    much = np.zeros((2, 5))
+    for _ in range(40):
         for me in (0, 1):
-            h, mine, theirs = pair[me], held[me], held[1 - me]
-            solid = Surface((pair[1 - me].skin(theirs['joints']) @ theirs['turn'].T + theirs['wrist']) * round_, pair[1 - me].f)
-            want = solid.nearest((ends @ theirs['turn'].T + theirs['wrist']) * round_)[0]
-
-            def grasp(pad, spot):
-                palm = np.array([spot(0, np.array([x, -0.016, 0.066])) for x in (0.012, -0.018)])
-                gap = solid.nearest(palm)[2]
-                return np.concatenate([gap * 0.8, np.ravel(pad - want) * 0.35])
-
-            new = Touch(h, solid).solve(mine['wrist'], mine['turn'][:, 2], -mine['turn'][:, 1], mine['joints'], grasp, 1.5, 30, 12.0)
-            k = 0.7 if i < 2 else 1.0
-            held[me] = {'joints': mine['joints'] * (1 - k) + new['joints'] * k, 'wrist': mine['wrist'] * (1 - k) + new['wrist'] * k, 'turn': new['turn'], 'deep': new['deep']}
+            solid = other(me)
+            for f in range(5):
+                if done[me, f] or much[me, f] >= 1:
+                    continue
+                before = held[me]['joints'].copy()
+                k = much[me, f] + 0.025
+                x = before.copy()
+                x[slots[f]] = open_[slots[f]] * (1 - k) + shut[slots[f]] * k
+                held[me]['joints'] = x
+                mine = pair[me].w[:, part[f]].sum(1) > 0.6
+                if deep(skin(me)[mine], solid) > (0.0062 if f == 0 else 0.0028):
+                    held[me]['joints'] = before
+                    done[me, f] = True
+                else:
+                    much[me, f] = k
+    for me in (0, 1):
+        held[me]['deep'] = deep(skin(me), other(me))
+        held[me]['wrist'] = held[me]['wrist'] - [far, 0, 0]
     return held
 
 

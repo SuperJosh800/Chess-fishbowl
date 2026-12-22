@@ -81,7 +81,7 @@ class Body:
         for name, part in self.part.items():
             v = part['v'].copy()
             for k, d in part['morph'].items():
-                if k in person['folds'] and k[:4] in ('fold', 'reac') and person['folds'][k] > 0.01:
+                if k in person['folds'] and k[:4] in ('fold', 'reac', 'stan') and person['folds'][k] > 0.01:
                     v += d * person['folds'][k]
             out[name] = np.einsum('vn,nij,vj->vi', part['w'], r, v, optimize=True) + part['w'] @ t
         group = {k: out[part][mask] for k, (part, mask) in self.group.items()}

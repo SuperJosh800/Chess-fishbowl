@@ -19,7 +19,7 @@ mkdirSync(work, { recursive: true })
 
 // Triangles per level: close up, across the room, and for shadows and reflections.
 const LEVELS = {
-  player: { skin: [24000, 9000, 2600], eyes: [1680, 1680, 400], cloth: [26000, 10000, 3000] },
+  player: { skin: [24000, 9000, 2600], eyes: [1680, 1680, 400], cloth: [25000, 10000, 3000] },
   arbiter: { skin: [10000, 4000], eyes: [900, 400], cloth: [12000, 4500] },
 }
 const TYPES = { float32: Float32Array, uint32: Uint32Array }

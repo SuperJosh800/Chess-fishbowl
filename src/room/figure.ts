@@ -323,7 +323,9 @@ export class Figure {
   leg(side: Side, ankle: Vector3, knee: Vector3) {
     const world = this.root.getWorldQuaternion(new Quaternion())
     const at = ankle.clone().applyMatrix4(this.root.matrixWorld)
-    const { upper, lower } = this.limb(`thigh${side}`, `shin${side}`, `foot${side}`, at, knee.clone().applyQuaternion(world))
+    const { upper, lower, bend } = this.limb(`thigh${side}`, `shin${side}`, `foot${side}`, at, knee.clone().applyQuaternion(world))
+    // Clothes were draped for sitting; they hang straight again on straight legs.
+    if (side === 'L') this.set({ stand: smooth(1.15 - bend) })
     setWorldTurn(this.bones[`thigh${side}`], upper)
     setWorldTurn(this.bones[`shin${side}`], lower)
     setWorldTurn(this.bones[`foot${side}`], world.multiply(new Quaternion().setFromAxisAngle(Y, sign(side) * 0.15)))

@@ -1,35 +1,35 @@
 {
   "arbiter1-gloss.webp": {
-    "size": 9244,
-    "hash": "582a34624f"
+    "size": 9492,
+    "hash": "92b1f3f674"
   },
   "arbiter1-relief.webp": {
-    "size": 84360,
-    "hash": "578e7ce7e0"
+    "size": 159360,
+    "hash": "e4cb4c2978"
   },
   "arbiter1-skin.webp": {
-    "size": 33554,
-    "hash": "4f4ce1422e"
+    "size": 29658,
+    "hash": "7e3e32047b"
   },
   "arbiter1.glb": {
-    "size": 508292,
-    "hash": "3f9531b1f1"
+    "size": 536624,
+    "hash": "f727c7a476"
   },
   "arbiter2-gloss.webp": {
-    "size": 8884,
-    "hash": "cddddc8025"
+    "size": 9050,
+    "hash": "344bfaa79e"
   },
   "arbiter2-relief.webp": {
-    "size": 99716,
-    "hash": "e00966e1c0"
+    "size": 176002,
+    "hash": "0d0f1dd873"
   },
   "arbiter2-skin.webp": {
-    "size": 20634,
-    "hash": "dce30abb1f"
+    "size": 21020,
+    "hash": "80916bb64e"
   },
   "arbiter2.glb": {
-    "size": 541872,
-    "hash": "ea81282de2"
+    "size": 569560,
+    "hash": "67e27dd388"
   },
   "carpet.webp": {
     "size": 262368,
@@ -40,20 +40,20 @@
     "hash": "8425be11df"
   },
   "ding-gloss.webp": {
-    "size": 22172,
-    "hash": "a42a4f8044"
+    "size": 22304,
+    "hash": "e101f81635"
   },
   "ding-relief.webp": {
-    "size": 451482,
-    "hash": "3117d682c5"
+    "size": 710116,
+    "hash": "c0b5d7d61b"
   },
   "ding-skin.webp": {
-    "size": 62292,
-    "hash": "67c1559010"
+    "size": 60134,
+    "hash": "afac548056"
   },
   "ding.glb": {
-    "size": 1277748,
-    "hash": "dc12cae7af"
+    "size": 1631164,
+    "hash": "cd52c62f92"
   },
   "end-box.webp": {
     "size": 144494,
@@ -68,20 +68,20 @@
     "hash": "29132c3333"
   },
   "gukesh-gloss.webp": {
-    "size": 22556,
-    "hash": "c243768a4d"
+    "size": 22790,
+    "hash": "48c9410a67"
   },
   "gukesh-relief.webp": {
-    "size": 551640,
-    "hash": "876d9f8003"
+    "size": 791200,
+    "hash": "22afad72f4"
   },
   "gukesh-skin.webp": {
-    "size": 199122,
-    "hash": "74dd2e49eb"
+    "size": 199216,
+    "hash": "13c5bca9ff"
   },
   "gukesh.glb": {
-    "size": 1623920,
-    "hash": "0324328d68"
+    "size": 1989660,
+    "hash": "d3f96de3d3"
   },
   "leather.webp": {
     "size": 234882,
@@ -108,8 +108,8 @@
     "hash": "54e81933fe"
   },
   "strands.webp": {
-    "size": 120012,
-    "hash": "dee8fcd4df"
+    "size": 111508,
+    "hash": "53ecf2f8b8"
   },
   "things.glb": {
     "size": 674664,

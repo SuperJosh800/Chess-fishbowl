@@ -186,12 +186,12 @@ class Painter:
             blood += hand * 0.35 * smooth(0.016, 0.004, tip) * smooth(0.3, -0.4, back)
             tips = tip
         red = np.array([0.02, -0.34, -0.30]) * look['blush']
-        dark = np.array([-0.34, -0.52, -0.62])
+        dark = np.array([-0.42, -0.52, -0.57])
         c = tone * np.exp(np.outer(blood, red) + np.outer(brown, dark))
         # A shadow of beard under the skin, even on a shaven face.
         beard = look['beard_area'](p, self) * face
         speck = self.dots(0.00052, 0.00017)
-        shade = beard * look['stubble'] * (0.35 + 0.65 * speck)
+        shade = np.minimum(beard * look['stubble'] * (0.45 + 0.55 * speck), 1)
         c = c * (1 - shade[:, None] * np.array([0.62, 0.55, 0.46]))
         # Lips.
         l = smooth(0.2, 0.85, m['lips'] + 0.10 * clouds(p, 0.003, 2, 77)) * face
@@ -210,9 +210,14 @@ class Painter:
             c = c * (1 - 0.6 * k) + np.array([0.55, 0.20, 0.17]) * tone / tone.max(1, keepdims=True) * 0.6 * k
         nostril = face * smooth(-0.35, -0.9, n[:, 1]) * m['nose']
         c *= 1 - 0.25 * nostril[:, None]
+        # MakeHuman's nostrils are shallow: the dark inside is painted. Its rings of points gather in the middle of each.
+        hole = self.v[7141:7159].mean(0)
+        d = (np.column_stack([ax, p[:, 1:]]) - hole) @ np.array([[0.92, 0.0, 0.38], [0.0, 1.0, 0.0], [-0.38, 0.0, 0.92]])
+        hollow = smooth(1.25, 0.6, np.sqrt((d[:, 0] / 0.0034) ** 2 + (d[:, 1] / 0.005) ** 2 + (d[:, 2] / 0.0060) ** 2)) * face
+        c *= 1 - hollow[:, None] * np.array([0.90, 0.95, 0.95])
         # Brows and scalp are shaded under the hair that grows there.
         brow = look['brow_area'](p, self) * face
-        c = c * (1 - 0.60 * brow[:, None]) + linear(look['hair']) * 0.60 * brow[:, None]
+        c = c * (1 - 0.74 * brow[:, None]) + linear(look['hair']) * 0.74 * brow[:, None]
         scalp = smooth(-0.003, 0.016, self.hairline(p) + 0.003 * clouds(p, 0.004, 2, 91)) * (self.part == 0)
         c = c * (1 - 0.95 * scalp[:, None]) + linear(look['hair']) * 0.3 * scalp[:, None]
         # Nails.
@@ -228,8 +233,8 @@ class Painter:
 
         # Relief in metres.
         pores = self.pores()
-        h = -pores * (0.00008 * (1 - l) * face * (1 + 0.7 * m['nose']) + 0.00004 * hand)
-        h += face * 0.000022 * clouds(p, 0.0016, 2, 5) + hand * 0.00003 * clouds(p, 0.0014, 2, 6)
+        h = -pores * (0.00013 * (1 - l) * face * (1 + 0.7 * m['nose']) + 0.00006 * hand)
+        h += face * 0.000040 * clouds(p, 0.0016, 2, 5) + hand * 0.00003 * clouds(p, 0.0014, 2, 6)
         h += l * 0.00010 * np.abs(noise(p * [1, 0.18, 0.18], 0.0011, 12)) * -1
         h += face * 0.00016 * clouds(p, 0.012, 2, 15)
         h += -0.00010 * beard * look['stubble'] * speck
@@ -239,7 +244,7 @@ class Painter:
             h -= fore * look['lines'] * 0.00012 * np.exp(-(((y - eye[1] - 0.038 - 0.011 * k) / 0.0009) ** 2))
         h += hand * self.creases()
         h += nail * 0.0002
-        rough = 0.50 + 0.05 * clouds(p, 0.01, 2, 60) + 0.06 * pores
+        rough = 0.455 + 0.05 * clouds(p, 0.01, 2, 60) + 0.06 * pores
         t = face * np.exp(-((ax / 0.026) ** 2)) * smooth(eye[1] - 0.02, eye[1] + 0.01, p[:, 1]) + 0.9 * m['nose'] * face
         rough -= 0.10 * np.clip(t, 0, 1) + 0.13 * l + 0.16 * nail + 0.18 * lash - 0.06 * hand
         rough += (0.75 - rough) * scalp

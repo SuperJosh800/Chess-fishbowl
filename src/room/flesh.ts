@@ -54,7 +54,7 @@ export function personMaterials(assets: Assets, look: Look, measures: Measures):
   const picture = (what: string) => assets.texture(`${look.name}-${what}.webp` as FileName)
 
   const skin = patched(
-    { map: picture('skin'), normalMap: picture('relief'), color: 0xfbfdff, normalScale: new Vector2(0.62, -0.62), roughnessMap: picture('gloss'), roughness: 1, metalness: 0, specularIntensity: 0.9 },
+    { map: picture('skin'), normalMap: picture('relief'), color: 0xfbfdff, normalScale: new Vector2(0.9, -0.9), roughnessMap: picture('gloss'), roughness: 1, metalness: 0, specularIntensity: 0.9 },
     {
       key: 'skin',
       uniforms: face as never,
@@ -64,22 +64,28 @@ export function personMaterials(assets: Assets, look: Look, measures: Measures):
       head: 'varying vec4 vShade; uniform float headless; uniform float collarAt; float thinness = 0.0;',
       color: /* glsl */ `
         if (headless > 0.5 && vAt.y > collarAt && abs(vAt.x) < 0.13) discard;
-        open = vShade.r;
+        // Hands move about too much to carry the shade of one pose with them.
+        open = max(vShade.r, 0.8 * (1.0 - vShade.g));
         thinness = texture2D(roughnessMap, vRoughnessMapUv).b;
         // Creases take a redder shade than flat skin does.
-        diffuseColor.rgb *= mix(vec3(0.70, 0.54, 0.48), vec3(1.0), smoothstep(0.0, 0.75, open));
+        diffuseColor.rgb *= mix(vec3(0.66, 0.59, 0.56), vec3(1.0), smoothstep(0.0, 0.75, open)) * mix(0.16, 1.0, smoothstep(0.02, 0.26, open));
       `,
       direct: /* glsl */ `
         {
           // Light that has gone in comes out a little further on, red furthest.
           float l = dot(geometryNormal, directLight.direction);
-          vec3 w = vec3(0.26, 0.15, 0.11) * (0.7 + 0.8 * thinness);
+          vec3 w = vec3(0.20, 0.13, 0.105) * (0.7 + 0.8 * thinness);
           soft = directLight.color * pow(saturate((vec3(l) + w) / (1.0 + w)), vec3(1.15));
           soft += directLight.color * vec3(0.40, 0.12, 0.06) * thinness * saturate(-l) * 0.4;
         }`,
       finish: /* glsl */ `
+        // The wood around tints every shadow orange; eyes that live in the room would not see it so strongly on a face.
+        {
+          vec3 lit = reflectedLight.indirectDiffuse / max(diffuseColor.rgb, vec3(0.001));
+          outgoingLight += (vec3(dot(lit, vec3(0.2126, 0.7152, 0.0722))) * vec3(1.05, 1.0, 0.96) - lit) * diffuseColor.rgb * 0.5;
+        }
         // The bounce from the room, warmed where flesh is thin.
-        outgoingLight += diffuseColor.rgb * vec3(0.020, 0.008, 0.005) * thinness * open * length(reflectedLight.indirectDiffuse) * 6.0;
+        outgoingLight += diffuseColor.rgb * vec3(0.011, 0.005, 0.004) * thinness * open * length(reflectedLight.indirectDiffuse) * 6.0;
       `,
     },
   )
@@ -132,6 +138,14 @@ export function personMaterials(assets: Assets, look: Look, measures: Measures):
         diffuseColor.rgb *= mix(0.45, 1.0, open);
       `,
       // The probe hangs right over the board, which would fill the whole eye: keep to the lamps and walls.
+      finish: /* glsl */ `
+        {
+          // A lamp above and beside the viewer, as a photographer would put one, keeps the eyes alive.
+          vec3 v = normalize(vViewPosition);
+          vec3 lamp = normalize(v + (viewMatrix * vec4(0.0, 0.62, 0.0, 0.0)).xyz + vec3(-0.28, 0.0, 0.0));
+          float glint = smoothstep(0.9885, 0.9935, dot(normal, normalize(v + lamp)));
+          outgoingLight += vec3(0.62, 0.64, 0.68) * glint * smoothstep(0.25, 0.7, open);
+        }`,
       surround: 'return env * mix(0.12, 1.25, smoothstep(-0.35, 0.25, to.y));',
     },
   )
@@ -153,7 +167,7 @@ export function personMaterials(assets: Assets, look: Look, measures: Measures):
       head: 'varying vec4 vShade; varying vec3 vStrand; uniform vec3 tint; uniform float gloss; float lock = 0.5; float shadeOfHair = 1.0;',
       color: /* glsl */ `
         lock = diffuseColor.r;
-        open = mix(vShade.r, 1.0, vShade.b * 0.6);
+        open = mix(mix(0.25, 1.0, vShade.r), 1.0, vShade.b * 0.6);
         shadeOfHair = open;
         diffuseColor.rgb = tint * (0.35 + 1.0 * lock) * (0.65 + 0.7 * vShade.g) * mix(0.35, 1.0, open);
       `,

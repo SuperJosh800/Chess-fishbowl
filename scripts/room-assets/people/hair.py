@@ -44,7 +44,7 @@ def strands(size=(1024, 512), seed=3):
             alpha = np.maximum(alpha, a)
         if k < 4:
             # A ground of shadowed hair behind the lock, so that it does not look combed bare.
-            base = (smooth(0.75, 0.35, y) * smooth(0.02, 0.16, y))[:, None] * np.clip(1 - (np.abs(x / (strip * over) - 0.5) / 0.44) ** 6, 0, 1) * (0.75 - 0.12 * k)
+            base = (smooth(0.62, 0.22, y) * smooth(0.02, 0.16, y))[:, None] * np.clip(1 - (np.abs(x / (strip * over) - 0.5) / 0.44) ** 6, 0, 1) * (0.75 - 0.12 * k)
             tint = np.where(alpha > 0.02, tint, 0.22)
             alpha = np.maximum(alpha, base)
         out[:, k * strip : (k + 1) * strip, 0] = tint.reshape(h, strip, over).mean(2)
@@ -121,7 +121,7 @@ class Scalp:
         # Keep the ones furthest from those already kept.
         from scipy.spatial import cKDTree
 
-        gap = np.sqrt(area.sum() * ok.mean() / max(count, 1)) * 0.78
+        gap = np.sqrt(area.sum() * ok.mean() / max(count, 1)) * 0.66
         tree = cKDTree(p)
         dead = np.zeros(len(p), bool)
         out = []
@@ -244,6 +244,11 @@ def _turn(q):
     return np.degrees(np.arctan2(abs(q[0]), q[2] + 0.085))
 
 
+def _burn(q, turn):
+    """1 in front of the ear, where hair is short and sparse."""
+    return smooth(0.012, -0.004, q[1]) * smooth(76, 68, turn)
+
+
 @style('ding')
 def _ding(q, rng, flow=False):
     """Short, brushed forward from the crown, with a light fringe."""
@@ -259,14 +264,16 @@ def _ding(q, rng, flow=False):
     fringe = smooth(48, 25, a) * smooth(0.035, 0.05, q[1])
     side = 1 - top
     nape = smooth(-0.01, -0.05, q[1])
+    burn = _burn(q, a)
+    front = fringe * smooth(-0.02, 0.02, q[2])
     return {
-        'length': (0.044 * top + 0.020 * side - 0.007 * fringe - 0.009 * nape) * rng.uniform(0.82, 1.12),
-        'height': 0.016 * top + 0.0035 * side - 0.004 * fringe - 0.002 * nape,
-        'width': 0.0095 * top + 0.0075 * side,
-        'loose': 0.003 * top + 0.001,
+        'length': (0.042 * top + 0.020 * side - 0.006 * front - 0.009 * nape - 0.011 * burn) * rng.uniform(0.82 - 0.2 * front, 1.12 + 0.06 * front),
+        'height': 0.015 * top + 0.0035 * side - 0.005 * fringe - 0.002 * nape - 0.0012 * burn,
+        'width': 0.0090 * top + 0.0072 * side - 0.0030 * front - 0.003 * burn,
+        'loose': 0.003 * top + 0.001 + 0.002 * front,
         'fall': 0.25 + 0.4 * fringe,
-        'tip': 0.45,
-        'strip': [0, 1, 2, 3, 4, 5] if top > 0.5 else [2, 3, 4, 4, 5],
+        'tip': 0.45 - 0.2 * front,
+        'strip': [4, 5, 5] if burn > 0.4 else [3, 4, 4, 5, 5] if front > 0.4 else [0, 1, 2, 3, 4, 5] if top > 0.5 else [2, 3, 4, 4, 5],
     }
 
 
@@ -276,24 +283,27 @@ def _gukesh(q, rng, flow=False):
     a = _turn(q)
     part = 0.034
     if flow:
-        top = smooth(0.03, 0.07, q[1])
+        # At the forehead it is lifted off the face from the root.
+        top = np.maximum(smooth(0.03, 0.07, q[1]), smooth(0.030, 0.042, q[1]) * smooth(-0.03, 0.01, q[2]))
         side = 1.0 if q[0] > part else -1.0
         back = smooth(-0.03, -0.12, q[2])
         across = np.array([side * (0.35 if side > 0 else 1.0), 0.0, 0.0])
-        d = top * (across + [0, 0.1, -0.35 * smooth(0.0, 0.04, q[2]) - 0.05 - 0.9 * back]) + (1 - top) * np.array([0, -1.0, -0.45])
+        d = top * (across + [0, 0.1, -0.75 * smooth(-0.02, 0.03, q[2]) - 0.05 - 0.9 * back]) + (1 - top) * np.array([0, -1.0, -0.45])
         return d + back * np.array([0, -0.9, -0.1])
-    top = smooth(0.022, 0.066, q[1])
+    front = smooth(0.030, 0.042, q[1]) * smooth(-0.03, 0.01, q[2])
+    top = np.maximum(smooth(0.022, 0.066, q[1]), 0.8 * front)
     side = 1 - top
     nape = smooth(-0.01, -0.05, q[1])
-    seam = smooth(0.006, 0.014, abs(q[0] - part)) if q[2] > -0.11 else 1
+    burn = _burn(q, a)
+    seam = smooth(0.004, 0.012, abs(q[0] - part)) if q[2] > -0.11 else 1
     return {
-        'length': (0.066 * top + 0.024 * side - 0.010 * nape) * rng.uniform(0.82, 1.12),
-        'height': (0.025 * top * (0.62 + 0.38 * seam) + 0.0045 * side - 0.003 * nape) * (1 - 0.35 * smooth(0.0, 0.03, q[0] - part)),
-        'width': 0.0105 * top + 0.008 * side,
-        'loose': 0.0035 * top + 0.0012,
+        'length': (0.064 * top + 0.024 * side - 0.010 * nape - 0.013 * burn) * rng.uniform(0.82, 1.12),
+        'height': (0.025 * top * (0.62 + 0.38 * seam) + 0.0045 * side - 0.003 * nape - 0.002 * burn) * (1 - 0.35 * smooth(0.0, 0.03, q[0] - part)) * (1 - 0.25 * front),
+        'width': 0.0100 * top + 0.0078 * side - 0.0035 * burn - 0.002 * front,
+        'loose': 0.0030 * top + 0.0012,
         'fall': 0.18,
         'tip': 0.45,
-        'strip': [0, 1, 2, 3, 4, 5] if top > 0.5 else [2, 3, 4, 4, 5],
+        'strip': [4, 5, 5] if burn > 0.4 else [2, 3, 4, 5] if front > 0.6 else [0, 1, 2, 3, 4, 5] if top > 0.5 else [2, 3, 4, 4, 5],
     }
 
 
@@ -352,7 +362,7 @@ def grow(name, v, rig, look, detail=1.0, seed=5):
             t = np.clip((abs(q[0]) - 0.011) / 0.04, 0, 1)
             return np.array([x * (0.35 + 0.9 * smooth(0, 0.3, t)), 0.95 * (1 - smooth(0, 0.45, t)) - 0.25 * smooth(0.5, 1, t), 0]) + rng.normal(0, 0.13, 3)
 
-        for line, side, n, size in brow(g, s, area, rng, int(560 * detail), sweep, 0.0085, 0):
+        for line, side, n, size in brow(g, s, area, rng, int(850 * detail), sweep, 0.0080, 0):
             g.card(line, side, np.tile(n, (3, 1)), 0.0034 * wide, 7, np.tile([0.85, rng.uniform(0.3, 0.6)], (3, 1)), 3, 0.7)
         if look.get('beard'):
             from scipy.spatial import cKDTree
@@ -361,8 +371,8 @@ def grow(name, v, rig, look, detail=1.0, seed=5):
 
             red = v[lips() > 0.5]
             red = cKDTree(red)
-            area2 = lambda p: look['beard_area'](p, fake) * smooth(0.002, 0.005, red.query(p)[0])
+            area2 = lambda p: look['beard_area'](p, fake) * smooth(0.004, 0.007, red.query(p)[0])
             down = lambda q, rng: np.array([np.sign(q[0]) * (0.55 if q[1] > -0.078 and abs(q[0]) < 0.03 else 0.05), -1.0, 0.25]) + rng.normal(0, 0.22, 3)
-            for line, side, n, size in brow(g, s, area2, rng, int(look['beard'] * detail), down, 0.0068, 0):
-                g.card(line, side, np.tile(n, (3, 1)), 0.0044 * wide, 7, np.tile([0.75, rng.uniform(0.3, 0.7)], (3, 1)), 4, 0.8)
+            for line, side, n, size in brow(g, s, area2, rng, int(look['beard'] * detail), down, 0.0048, 0):
+                g.card(line, side, np.tile(n, (3, 1)), 0.0046 * wide, 7, np.tile([0.75, rng.uniform(0.3, 0.7)], (3, 1)), 4, 0.8)
     return g.done()

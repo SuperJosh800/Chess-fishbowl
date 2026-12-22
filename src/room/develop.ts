@@ -184,6 +184,13 @@ export class Develop {
     this.quad.frustumCulled = false
   }
 
+  /** Samples per pixel, for smooth edges. */
+  setSamples(samples: number) {
+    if (this.main.samples === samples) return
+    this.main.dispose()
+    this.main.samples = samples
+  }
+
   resize(width: number, height: number) {
     this.main.setSize(width, height)
     const [w, h] = [Math.max(1, width >> 1), Math.max(1, height >> 1)]

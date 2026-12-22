@@ -25,15 +25,16 @@ import type { PiecePose } from './playback'
 import { PIECES, type PieceId } from './positions'
 
 /** Closer than this to the eye, a piece is drawn at full detail. Metres. */
-const NEAR = 0.24
+const NEAR = 0.2
+const FAR = 1.5
 const NEIGHBOURS = 4
 
 type Batch = { mesh: InstancedMesh; tone: InstancedBufferAttribute; near: InstancedBufferAttribute[] }
 
 export class ChessSet {
   readonly group = new Group()
-  /** Full detail close by, medium further off, medium again for the board's reflection, light for shadows. */
-  private readonly sets: { close: Record<string, Batch>; far: Record<string, Batch>; below: Record<string, Batch>; shade: Record<string, Batch> }
+  /** Three levels of detail for the eye, two for the board's reflection, and the lightest for shadows. */
+  private readonly sets: Record<'close' | 'middle' | 'far' | 'below' | 'belowFar' | 'shade', Record<string, Batch>>
   private readonly marks: Record<'last' | 'dot' | 'ring' | 'chosen', InstancedMesh>
   private readonly owned: { dispose(): void }[] = []
 
@@ -60,7 +61,14 @@ export class ChessSet {
       }
       return out
     }
-    this.sets = { close: batch(0, 2, false), far: batch(1, 2, false), below: batch(1, MIRRORED, false), shade: batch(2, 1, true) }
+    this.sets = {
+      close: batch(0, 2, false),
+      middle: batch(1, 2, false),
+      far: batch(2, 2, false),
+      below: batch(1, MIRRORED, false),
+      belowFar: batch(2, MIRRORED, false),
+      shade: batch(2, 1, true),
+    }
 
     const plane = this.own(new PlaneGeometry(1, 1).rotateX(-Math.PI / 2))
     const glow = (color: number, opacity: number) => new MeshBasicMaterial({ color: new Color(color), transparent: true, opacity, depthWrite: false })
@@ -88,7 +96,7 @@ export class ChessSet {
     const turn = new Quaternion()
     const size = new Vector3()
     const euler = new Euler()
-    const used = { close: {}, far: {}, below: {}, shade: {} } as Record<keyof ChessSet['sets'], Record<string, number>>
+    const used = { close: {}, middle: {}, far: {}, below: {}, belowFar: {}, shade: {} } as Record<keyof ChessSet['sets'], Record<string, number>>
     const shown = poses.map((p, id) => ({ p, id })).filter(({ p }) => p.scale > 0)
     for (const { p, id } of shown) {
       const { type, color } = PIECES[id]
@@ -97,13 +105,14 @@ export class ChessSet {
       // A seed so that no two pieces are cut from the same place.
       const seed = ((id * 37) % 101) / 101
       const { height } = PIECE[type]
-      const close = fine && Math.hypot(p.x - eye.x, p.z - eye.z, Math.max(0, eye.y - p.y - height)) < NEAR
+      const away = Math.hypot(p.x - eye.x, p.z - eye.z, Math.max(0, eye.y - p.y - height))
+      const seen = fine && away < NEAR ? 'close' : away < FAR ? 'middle' : 'far'
       const around = shown
         .filter((o) => o.id !== id && Math.abs(o.p.y - p.y) < 0.09)
         .map((o) => ({ o, d: (o.p.x - p.x) ** 2 + (o.p.z - p.z) ** 2 }))
         .sort((a, b) => a.d - b.d)
         .slice(0, NEIGHBOURS)
-      for (const name of [close ? 'close' : 'far', 'below', 'shade'] as const) {
+      for (const name of [seen, away < NEAR * 1.6 ? 'below' : 'belowFar', 'shade'] as const) {
         const batch = this.sets[name][type]
         const index = used[name][type] ?? 0
         used[name][type] = index + 1

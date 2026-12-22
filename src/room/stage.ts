@@ -16,6 +16,7 @@ import { BOARD, ROOM, TABLE } from './layout'
 import { Lights, probe } from './lights'
 import { figureMaterial } from './materials'
 import { damp } from './math'
+import { lighten } from './shading'
 import { pieceGeometries } from './pieces'
 import { Playback } from './playback'
 import { Players } from './players'
@@ -31,10 +32,10 @@ export type StageState = ShowState & { view: ViewName; mount: PieceId | null; la
 
 /** Settings from best to lightest. The stage steps down by itself when frames take too long. */
 const QUALITY = [
-  { ratio: 1.75, shadow: 2048, mirror: 720, below: 0.5, crowd: 1, every: 1, fine: true, focus: true },
-  { ratio: 1.35, shadow: 2048, mirror: 480, below: 0.4, crowd: 1, every: 1, fine: true, focus: true },
-  { ratio: 1, shadow: 1024, mirror: 0, below: 0.33, crowd: 0.6, every: 2, fine: false, focus: false },
-  { ratio: 0.75, shadow: 1024, mirror: 0, below: 0, crowd: 0.3, every: 4, fine: false, focus: false },
+  { ratio: 1.75, shadow: 2048, mirror: 720, below: 0.5, samples: 4, crowd: 1, every: 1, fine: true, focus: true, light: false },
+  { ratio: 1.35, shadow: 2048, mirror: 480, below: 0.4, samples: 4, crowd: 1, every: 1, fine: true, focus: true, light: false },
+  { ratio: 1, shadow: 1024, mirror: 0, below: 0.33, samples: 4, crowd: 0.6, every: 2, fine: false, focus: false, light: false },
+  { ratio: 0.75, shadow: 1024, mirror: 0, below: 0, samples: 2, crowd: 0.3, every: 4, fine: false, focus: false, light: true },
 ]
 
 const pause = () => new Promise<void>((done) => setTimeout(done))
@@ -64,6 +65,7 @@ export class Stage {
   private screen!: Screen
   private things!: Things
   private quality = 0
+  private lightened = false
   private time = 0
   private frame = 0
   private light = 1
@@ -304,6 +306,8 @@ export class Stage {
   private applyQuality() {
     const q = QUALITY[this.quality]
     this.lights.setShadowSize(q.shadow)
+    this.develop.setSamples(q.samples)
+    if (this.lightened !== q.light) lighten((this.lightened = q.light))
     this.hall.thin(q.crowd)
   }
 

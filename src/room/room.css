@@ -129,6 +129,7 @@
 .room-cover p { margin: 0; color: var(--soft); max-width: 46ch; }
 .room-progress { width: min(280px, 70vw); height: 3px; background: #ffffff26; margin-top: 14px; overflow: hidden; border-radius: 2px; }
 .room-progress div { height: 100%; background: var(--brass); transform-origin: left; transition: transform 0.3s; }
+.room-choices { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 12px; }
 .room-cover small { color: var(--soft); }
 
 @media (pointer: coarse) {

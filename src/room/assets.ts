@@ -32,13 +32,19 @@ export class Assets {
           if (done) break
           parts.push(value)
           got += value.length
-          progress(Math.min(1, got / total))
+          if (!this.stop.signal.aborted) progress(Math.min(1, got / total))
         }
         const blob = new Blob(parts)
         if (name.endsWith('.glb')) this.models.set(name, await readModel(await blob.arrayBuffer()))
         else this.textures.set(name, await readPicture(blob, name))
+        // Closed while it was being unpacked: `dispose` has already been round.
+        if (this.stop.signal.aborted) this.dispose()
       }),
-    )
+    ).catch((error) => {
+      // One lost file is enough to give up: drop the rest.
+      this.stop.abort()
+      throw error
+    })
   }
 
   texture(name: FileName) {

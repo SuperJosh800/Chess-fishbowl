@@ -74,10 +74,28 @@ export type Patch = {
   baked?: boolean
 }
 
+/** Every material made here that is still in use. */
+const inUse = new Set<MeshPhysicalMaterial>()
+
+/** For slow machines: one coat instead of two, and fewer looks at the shadow map. */
+export function lighten(on: boolean) {
+  for (const m of inUse) {
+    const full = m.userData as { coat: number; rough: number }
+    m.clearcoat = on ? 0 : full.coat
+    m.roughness = on && full.coat ? full.rough * 0.72 : full.rough
+    if (on) m.defines!.SHADOW_TAPS = 6
+    else delete m.defines!.SHADOW_TAPS
+    m.needsUpdate = true
+  }
+}
+
 export function patched(parameters: MeshPhysicalMaterialParameters, patch: Patch) {
   prepareShaders()
   const material = new MeshPhysicalMaterial(parameters)
   if (patch.defines) Object.assign(material.defines!, patch.defines)
+  material.userData = { coat: material.clearcoat, rough: material.roughness }
+  inUse.add(material)
+  material.addEventListener('dispose', () => inUse.delete(material))
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, patch.uniforms, shared)
     shader.vertexShader = swap(shader.vertexShader, {
@@ -117,7 +135,7 @@ export function patched(parameters: MeshPhysicalMaterialParameters, patch: Patch
       '#include <color_fragment>': `#include <color_fragment>\nfloat rough = 0.0; float coatRough = 0.0; float open = 1.0;\n${patch.color ?? ''}`,
       '#include <roughnessmap_fragment>': '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + rough, 0.05, 1.0);',
       '#include <normal_fragment_maps>': `#include <normal_fragment_maps>\n${patch.normal ?? ''}\n${lean('normal')}`,
-      '#include <clearcoat_normal_fragment_maps>': `#include <clearcoat_normal_fragment_maps>\n${patch.coat ?? ''}\n#ifdef USE_CLEARCOAT\n${lean('clearcoatNormal')}\n#endif`,
+      '#include <clearcoat_normal_fragment_maps>': `#include <clearcoat_normal_fragment_maps>\n#ifdef USE_CLEARCOAT\n${patch.coat ?? ''}\n${lean('clearcoatNormal')}\n#endif`,
       '#include <lights_physical_fragment>': `#include <lights_physical_fragment>
         #ifdef USE_CLEARCOAT
           material.clearcoatRoughness = clamp(material.clearcoatRoughness + coatRough, 0.04, 1.0);
@@ -138,7 +156,7 @@ export function patched(parameters: MeshPhysicalMaterialParameters, patch: Patch
       '#include <opaque_fragment>': `${patch.finish ?? ''}\n#include <opaque_fragment>`,
     })
   }
-  material.customProgramCacheKey = () => patch.key + JSON.stringify(patch.defines ?? '')
+  material.customProgramCacheKey = () => patch.key + JSON.stringify(material.defines)
   return material
 }
 

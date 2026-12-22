@@ -9,12 +9,13 @@ import { LAST_INDEX, type Promotion } from './show'
 import { Stage, type StageState } from './stage'
 import './room.css'
 
-type Phase = { name: 'loading'; share: number; label: string } | { name: 'ready' } | { name: 'failed' }
+type Phase = { name: 'loading'; share: number; label: string } | { name: 'ready' } | { name: 'failed' } | { name: 'missing' }
 
 /** The 3D recreation of the game, filling the window. */
 export default function RoomView({ onExit }: { onExit: () => void }) {
   const holder = useRef<HTMLDivElement>(null)
   const [stage, setStage] = useState<Stage | null>(null)
+  const [attempt, setAttempt] = useState(0)
   const [phase, setPhase] = useState<Phase>({ name: 'loading', share: 0, label: 'Lighting the room' })
 
   useEffect(() => {
@@ -33,21 +34,27 @@ export default function RoomView({ onExit }: { onExit: () => void }) {
     still.addEventListener('change', calm)
     const sizes = new ResizeObserver(() => next.resize())
     let open = true
-    void next.build((share, label) => setPhase({ name: 'loading', share, label })).then((ready) => {
-      if (!ready || !open) return
-      sizes.observe(box)
-      // /?room=1&ply=109&cam=board opens right there.
-      const params = new URLSearchParams(location.search)
-      const ply = Number(params.get('ply'))
-      if (ply > 0) next.show.jump(Math.min(LAST_INDEX, Math.round(ply)), true)
-      const cam = VIEWS.find((v) => v.id === params.get('cam'))
-      if (cam && cam.name !== 'room') next.go(cam.name)
-      if (cam) next.cameras.settle()
-      setStage(next)
-      setPhase({ name: 'ready' })
-      if (import.meta.env.DEV) Object.assign(window, { __room: next })
-      if (!(import.meta.env.DEV && params.has('still'))) next.start()
-    })
+    next
+      .build((share, label) => open && setPhase({ name: 'loading', share, label }))
+      .then((ready) => {
+        if (!ready || !open) return
+        sizes.observe(box)
+        // /?room=1&ply=109&cam=board opens right there.
+        const params = new URLSearchParams(location.search)
+        const ply = Number(params.get('ply'))
+        if (ply > 0) next.show.jump(Math.min(LAST_INDEX, Math.round(ply)), true)
+        const cam = VIEWS.find((v) => v.id === params.get('cam'))
+        if (cam && cam.name !== 'room') next.go(cam.name)
+        if (cam) next.cameras.settle()
+        setStage(next)
+        setPhase({ name: 'ready' })
+        if (import.meta.env.DEV) Object.assign(window, { __room: next })
+        if (!(import.meta.env.DEV && params.has('still'))) next.start()
+      })
+      .catch((error) => {
+        console.error(error)
+        if (open) setPhase({ name: 'missing' })
+      })
     return () => {
       open = false
       still.removeEventListener('change', calm)
@@ -55,7 +62,7 @@ export default function RoomView({ onExit }: { onExit: () => void }) {
       next.dispose()
       canvas.remove()
     }
-  }, [])
+  }, [attempt])
 
   return (
     <div className="room">
@@ -77,6 +84,27 @@ export default function RoomView({ onExit }: { onExit: () => void }) {
           <button className="room-text strong" onClick={onExit}>
             Back to Fishbowl
           </button>
+        </div>
+      )}
+      {phase.name === 'missing' && (
+        <div className="room-cover" role="alert">
+          <h1>The room did not load</h1>
+          <p>Some of its files could not be fetched. This is usually a brief connection problem, so another try may be all it takes.</p>
+          <div className="room-choices">
+            <button
+              className="room-text strong"
+              autoFocus
+              onClick={() => {
+                setPhase({ name: 'loading', share: 0, label: 'Trying again' })
+                setAttempt(attempt + 1)
+              }}
+            >
+              Try again
+            </button>
+            <button className="room-text" onClick={onExit}>
+              Back to Fishbowl
+            </button>
+          </div>
         </div>
       )}
       {stage && phase.name === 'ready' && <Controls stage={stage} surface={holder.current!} onExit={onExit} />}

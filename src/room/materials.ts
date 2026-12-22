@@ -159,7 +159,7 @@ export function hallMaterial(color = 0xffffff, vertexColors = false) {
         base: { value: new Color(color) },
         glow: { value: 1 },
         window: { value: new Vector3(0, 1.4, 2.4) },
-        house: { value: new Color(0x5a5f88) },
+        house: { value: new Color(0x5c544e) },
         spill: { value: new Color(0xffe2bd) },
       },
     ]),
@@ -204,8 +204,13 @@ export function hallMaterial(color = 0xffffff, vertexColors = false) {
         vec3 to = from - vWorld;
         float d2 = dot(to, to);
         float facing = clamp(dot(n, to / sqrt(d2 + 0.01)) * 0.75 + 0.25, 0.0, 1.0);
-        float light = facing * glow * 9.0 / (d2 + 9.0);
-        vec3 c = base * vTint * (house * (0.55 + 0.45 * n.y) + spill * light);
+        float light = facing * glow * 13.0 / (d2 + 9.0);
+        // Downlights in the ceiling, dimmed for the game, leave soft pools.
+        vec2 lamp = mod(vWorld.xz - vec2(1.75, 3.25), 3.5) - 1.75;
+        float pool = exp(-dot(lamp, lamp) * 0.55) * (0.25 + 0.75 * max(n.y, 0.0)) * step(4.2, vWorld.z);
+        // A line of light along shoulders and chair backs, as velvet shows against a lit stage.
+        float rim = pow(1.0 - abs(dot(n, normalize(cameraPosition - vWorld))), 3.0) * light * 0.9;
+        vec3 c = base * vTint * (house * (0.5 + 0.4 * n.y) + vec3(1.0, 0.76, 0.52) * pool * 0.55 + spill * (light + rim));
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

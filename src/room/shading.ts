@@ -66,6 +66,8 @@ export type Patch = {
   coat?: string
   /** Body of `vec3 surround(vec3 env, vec3 from, vec3 to, float roughness)` in room space. */
   surround?: string
+  /** More functions, for code that needs the probe. */
+  probing?: string
   /** Last word on `outgoingLight`. */
   finish?: string
   /** For things whose light comes from the light map: leave out the lamps and the light of the probe. */
@@ -109,12 +111,13 @@ export function patched(parameters: MeshPhysicalMaterialParameters, patch: Patch
             vec3 to = transformDirectionByInverseViewMatrix(reflect(-viewDir, normal), viewMatrix);
             return surround(plainRadiance(viewDir, normal, roughness), vPlace, to, roughness);
           }
+          ${patch.probing ?? ''}
           #endif`
         : '#include <envmap_physical_pars_fragment>',
       '#include <color_fragment>': `#include <color_fragment>\nfloat rough = 0.0; float coatRough = 0.0; float open = 1.0;\n${patch.color ?? ''}`,
       '#include <roughnessmap_fragment>': '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + rough, 0.05, 1.0);',
-      '#include <normal_fragment_maps>': `#include <normal_fragment_maps>\n${patch.normal ?? ''}`,
-      ...(patch.coat ? { '#include <clearcoat_normal_fragment_maps>': `#include <clearcoat_normal_fragment_maps>\n${patch.coat}` } : {}),
+      '#include <normal_fragment_maps>': `#include <normal_fragment_maps>\n${patch.normal ?? ''}\n${lean('normal')}`,
+      '#include <clearcoat_normal_fragment_maps>': `#include <clearcoat_normal_fragment_maps>\n${patch.coat ?? ''}\n#ifdef USE_CLEARCOAT\n${lean('clearcoatNormal')}\n#endif`,
       '#include <lights_physical_fragment>': `#include <lights_physical_fragment>
         #ifdef USE_CLEARCOAT
           material.clearcoatRoughness = clamp(material.clearcoatRoughness + coatRough, 0.04, 1.0);
@@ -138,6 +141,13 @@ export function patched(parameters: MeshPhysicalMaterialParameters, patch: Patch
   material.customProgramCacheKey = () => patch.key + JSON.stringify(patch.defines ?? '')
   return material
 }
+
+/** No surface is turned quite away from the eye: this keeps thin outlines from going black or white. */
+const lean = (name: string) => /* glsl */ `
+{
+  vec3 eye = normalize(vViewPosition);
+  ${name} = normalize(${name} + eye * max(0.14 - dot(${name}, eye), 0.0));
+}`
 
 const BAKED = /* glsl */ `
   vec3 settled = texture2D(lightMap, vLightMapUv).rgb;

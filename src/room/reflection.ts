@@ -13,12 +13,14 @@ import {
   NearestFilter,
   OrthographicCamera,
   PerspectiveCamera,
+  Plane,
   PlaneGeometry,
   RGFormat,
   Scene,
   ShaderMaterial,
   UnsignedIntType,
   Vector3,
+  Vector4,
   WebGLRenderTarget,
   type WebGLRenderer,
 } from 'three'
@@ -90,6 +92,14 @@ export class Reflection {
     c.aspect = camera.aspect
     c.updateProjectionMatrix()
     c.updateMatrixWorld()
+    // Lean the near plane onto the board, so that nothing below it gets into the picture.
+    const plane = new Plane(new Vector3(0, 1, 0), -top).applyMatrix4(c.matrixWorldInverse)
+    const cut = new Vector4(plane.normal.x, plane.normal.y, plane.normal.z, plane.constant)
+    const p = c.projectionMatrix.elements
+    const corner = new Vector4((Math.sign(cut.x) + p[8]) / p[0], (Math.sign(cut.y) + p[9]) / p[5], -1, (1 + p[10]) / p[14])
+    cut.multiplyScalar(2 / cut.dot(corner))
+    ;[p[2], p[6], p[10], p[14]] = [cut.x, cut.y, cut.z + 1, cut.w]
+    c.projectionMatrixInverse.copy(c.projectionMatrix).invert()
 
     const background = scene.background
     const target = renderer.getRenderTarget()

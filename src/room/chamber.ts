@@ -17,20 +17,21 @@ import {
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { Figure, HANDS, handTurn } from './figure'
 import { clothGeometry, flagTexture, type Country } from './flags'
-import { assemble, block, painted, part, rod, slab } from './kit'
+import { assemble, block, painted, part } from './kit'
 import { ROOM, SEAT } from './layout'
 import { roomMaterial } from './surfaces'
 import type { Assets } from './assets'
 import { shared as light } from './shading'
+import type { Things } from './things'
 import { ARBITERS } from './people'
 
 /** The backdrop: plain words over a chessboard that only shows towards the edges. No logos. */
 function titlePicture() {
   return painted(2048, 897, (c) => {
     const g = c.createLinearGradient(0, 0, 0, 897)
-    g.addColorStop(0, '#16224a')
-    g.addColorStop(0.55, '#111a3a')
-    g.addColorStop(1, '#0b1128')
+    g.addColorStop(0, '#18223f')
+    g.addColorStop(0.55, '#121a32')
+    g.addColorStop(1, '#0c1124')
     c.fillStyle = g
     c.fillRect(0, 0, 2048, 897)
     const cell = 2048 / 20
@@ -65,7 +66,7 @@ export class Chamber {
   private readonly owned: { dispose(): void }[] = []
   private readonly arbiters: Figure[] = []
 
-  constructor(assets: Assets, shared: Material, chair: BufferGeometry) {
+  constructor(assets: Assets, things: Things, shared: Material) {
     const { halfWidth, glass, height } = ROOM
     this.group.add(this.front)
 
@@ -100,21 +101,20 @@ export class Chamber {
     this.edge = new MeshBasicMaterial({ color: 0xffffff })
     this.add(new BoxGeometry(halfWidth * 2 + 0.1, 0.012, 0.012), this.edge, [0, -0.03, glass + 0.355], this.front)
 
-    this.flags()
-    this.desks(shared, chair)
+    this.flags(things)
+    this.desks(shared, things)
     this.level(1)
   }
 
-  private flags() {
-    const poles: BufferGeometry[] = []
+  private flags(things: Things) {
     const cloth = clothGeometry(0.95, 0.63, 0.78, 3.2)
     const list: [Country, number][] = [['china', -3.05], ['singapore', -2.3], ['singapore', 2.3], ['india', 3.05]]
     const maps = new Map<Country, MeshStandardMaterial>()
     for (const [country, x] of list) {
       const z = ROOM.back + 0.3
-      poles.push(part(rod(0.12, 0.14, 0.035, 28), 0xa98548, 0.85, [x, 0.018, z]))
-      poles.push(part(rod(0.012, 0.012, 2.2, 14), 0x6a4a2a, 0.6, [x, 1.13, z]))
-      poles.push(part(rod(0.0005, 0.022, 0.09, 14), 0xc9a65c, 0.9, [x, 2.28, z]))
+      const pole = things.make('flagpole')
+      pole.position.set(x, 0, z)
+      this.group.add(pole)
       let material = maps.get(country)
       if (!material) {
         const map = flagTexture(country)
@@ -124,11 +124,10 @@ export class Chamber {
       }
       this.add(cloth, material, [x, 2.2, z])
     }
-    this.add(assemble(poles), new MeshStandardMaterial({ vertexColors: true, roughness: 0.35, metalness: 0.35 }))
   }
 
-  private desks(shared: Material, chair: BufferGeometry) {
-    const things: BufferGeometry[] = []
+  private desks(shared: Material, things: Things) {
+    const papers: BufferGeometry[] = []
     for (const s of [-1, 1]) {
       const [x, z] = [s * 2.72, -1.5]
       const near = (dx: number, dz: number) => {
@@ -136,13 +135,15 @@ export class Chamber {
         return [x + dx * Math.cos(a) + dz * Math.sin(a), z - dx * Math.sin(a) + dz * Math.cos(a)]
       }
       const [px, pz] = near(-s * 0.05, 0.12)
-      things.push(part(block(0.21, 0.004, 0.297), 0xe9e6dc, 0.1, [px, 0.743, pz], [0, -s * 0.3 + 0.1, 0]))
-      const [lx, lz] = near(-s * 0.08, -0.26)
-      things.push(part(slab(0.22, 0.32, 0.014, 0.01, 0.003), 0x3a3f49, 0.7, [lx, 0.755, lz], [0, -s * 0.3, 0]))
-      things.push(part(slab(0.21, 0.32, 0.008, 0.01, 0.002), 0x3a3f49, 0.7, [lx - s * 0.13, 0.85, lz + 0.03], [0, -s * 0.3, -s * (Math.PI / 2 - 0.25)]))
+      papers.push(part(block(0.21, 0.004, 0.297), 0xe9e6dc, 0.1, [px, 0.743, pz], [0, -s * 0.3 + 0.1, 0]))
+      const [lx, lz] = near(-s * 0.06, -0.24)
+      const laptop = things.make('laptop')
+      laptop.position.set(lx, 0.742, lz)
+      laptop.rotation.y = (s * Math.PI) / 2 - s * 0.3 + s * 0.15
+      this.group.add(laptop)
 
       const turn = (-s * Math.PI) / 2 + s * -0.3 * -1
-      const seat = new Mesh(chair, shared)
+      const seat = things.make('chair')
       const [cx, cz] = near(s * 0.58, 0)
       seat.position.set(cx, 0, cz)
       seat.rotation.y = turn
@@ -168,7 +169,7 @@ export class Chamber {
       }
       this.arbiters.push(figure)
     }
-    this.add(assemble(things), shared)
+    this.add(assemble(papers), shared)
   }
 
   level(v: number) {

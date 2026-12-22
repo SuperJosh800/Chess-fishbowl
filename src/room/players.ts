@@ -1,7 +1,7 @@
 // The two players as actors: what each one does with body, face and hands at any point of the game.
 // Everything here is a reconstruction; see "About this room" for what was reported.
 
-import { Group, Mesh, Object3D, Quaternion, Vector3, type BufferGeometry, type Material } from 'three'
+import { Group, Object3D, Quaternion, Vector3, type Material } from 'three'
 import { Figure, gripFor, HANDS, handTurn, mixHands, pinchPoint, type HandName, type HandShape, type Side, type Stance } from './figure'
 import type { MoodName } from './game'
 import { BOARD, PIECE, SEAT, squareCentre, TABLE } from './layout'
@@ -142,7 +142,7 @@ class Actor {
   /** Worst gap between a wrist and where it was asked to be, for checks. */
   miss = 0
 
-  constructor(side: 'w' | 'b', material: Material, chair: BufferGeometry) {
+  constructor(side: 'w' | 'b', material: Material, chair: Object3D) {
     this.side = side
     this.forward = side === 'w' ? 1 : -1
     this.figure = new Figure(side === 'w' ? DING : GUKESH, material, [
@@ -156,9 +156,7 @@ class Actor {
     const turn = (this.forward * Math.PI) / 2
     this.figure.root.position.set(-this.forward * SEAT.hip, SEAT.hipHeight, 0)
     this.figure.root.rotation.y = turn
-    const mesh = new Mesh(chair, material)
-    mesh.castShadow = mesh.receiveShadow = true
-    this.seat.add(mesh)
+    this.seat.add(chair)
     this.seat.rotation.y = turn
     this.attitude = MOODS.still[side]
     for (const [type, size] of Object.entries(PIECE)) this.grips[type] = gripFor('R', size.neck)
@@ -342,9 +340,9 @@ export class Players {
   readonly black: Actor
   private readonly glasses: Record<'w' | 'b', Object3D>
 
-  constructor(material: Material, chair: BufferGeometry, glasses: Record<'w' | 'b', Object3D>) {
-    this.white = new Actor('w', material, chair)
-    this.black = new Actor('b', material, chair)
+  constructor(material: Material, chair: () => Object3D, glasses: Record<'w' | 'b', Object3D>) {
+    this.white = new Actor('w', material, chair())
+    this.black = new Actor('b', material, chair())
     this.glasses = glasses
     for (const a of [this.white, this.black]) this.group.add(a.figure.root, a.seat)
   }

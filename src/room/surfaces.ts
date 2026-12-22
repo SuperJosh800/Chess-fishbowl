@@ -95,14 +95,14 @@ export function roomMaterial(assets: Assets, kind: Kind, title: Texture) {
             vec2 q = vec2(1.85, 1.45) - abs(vPlace.xz - vec2(0.0, 0.05));
             float d = min(q.x, q.y) + (s.r - 0.6) * 0.004;
             float w = max(fwidth(d) * 0.7, 0.0012);
-            vec3 c = vec3(0.020, 0.032, 0.070);
-            c = mix(c, vec3(0.013, 0.019, 0.040), band(d, -1.0, 0.115, w));
+            vec3 c = vec3(0.021, 0.029, 0.054);
+            c = mix(c, vec3(0.013, 0.018, 0.033), band(d, -1.0, 0.115, w));
             // A row of small checks between two lines of gold wool.
             vec2 along = q.x < q.y ? vPlace.zx : vPlace.xz;
             float t = band(d, 0.137, 0.177, w);
             float check = step(0.5, fract(along.x / 0.04)) == step(0.157, d) ? 1.0 : 0.0;
             check = mix(check, 0.5, smoothstep(0.006, 0.02, fwidth(along.x)));
-            c = mix(c, mix(vec3(0.020, 0.032, 0.070), vec3(0.22, 0.17, 0.10), check), t);
+            c = mix(c, mix(vec3(0.021, 0.029, 0.054), vec3(0.22, 0.17, 0.10), check), t);
             c = mix(c, vec3(0.26, 0.185, 0.085), max(band(d, 0.115, 0.123, w), band(d, 0.191, 0.199, w)));
             diffuseColor.rgb = c * (0.55 + 0.95 * s.r + cloud(at) * 1.1);`,
           normal: BUMP,
@@ -117,7 +117,7 @@ export function roomMaterial(assets: Assets, kind: Kind, title: Texture) {
           color: /* glsl */ `
             picture = texture2D(title, vec2(vPlace.x / 3.426 + 0.5, (vPlace.y - 0.947) / 1.501)).rgb;
             diffuseColor.rgb = picture;`,
-          finish: 'outgoingLight += picture * 0.55 * roomLevel;',
+          finish: 'outgoingLight += picture * 0.42 * roomLevel;',
         },
       )
     case 'dark':

@@ -22,7 +22,7 @@ HANG = 2.79
 RANGE = 5.0
 PANEL_LIGHT, COVE_LIGHT = 3.4, 7.0
 WARM = np.array([1.0, 0.93, 0.84])
-KEY = dict(at=(-1.15, 2.78, 1.25), to=(0, 0.77, 0), power=1.7, color=(1.0, 0.86, 0.72))
+KEY = dict(at=(-0.35, 2.78, -1.5), to=(0, 0.77, 0), power=3.6, color=(1.0, 0.86, 0.72))
 
 ALBEDO = {
     'fabric': (0.075, 0.092, 0.135),
@@ -124,7 +124,7 @@ def shell():
     # Floor and rug.
     v = np.array([[-X, 0, BACK], [X, 0, BACK], [X, 0, GLASS + 0.35], [-X, 0, GLASS + 0.35]], float)
     add('carpet', (v, np.tile([0, 1.0, 0], (4, 1)), np.array([[0, 2, 1], [0, 3, 2]])))
-    add('rug', block(-1.85, 1.85, 0, 0.009, -1.4, 1.5, 0.006, '-y'))
+    add('rug', block(-1.85, 1.85, 0, 0.004, -1.4, 1.5, 0.003, '-y'))
 
 
 def bay_low(a, b):

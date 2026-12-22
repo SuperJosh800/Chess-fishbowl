@@ -24,8 +24,8 @@
     "hash": "65ecab3818"
   },
   "light-room.webp": {
-    "size": 99544,
-    "hash": "6ba01e3559"
+    "size": 102190,
+    "hash": "9337f19c33"
   },
   "mahogany.webp": {
     "size": 231666,
@@ -36,12 +36,16 @@
     "hash": "beac6033ea"
   },
   "room.glb": {
-    "size": 125488,
-    "hash": "a864c9e35c"
+    "size": 125480,
+    "hash": "bccd4a90a5"
   },
   "set.glb": {
-    "size": 1545644,
-    "hash": "e7d2b7b2bc"
+    "size": 1547896,
+    "hash": "54e81933fe"
+  },
+  "things.glb": {
+    "size": 674664,
+    "hash": "5ace874160"
   },
   "walnut.webp": {
     "size": 353258,

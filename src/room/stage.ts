@@ -5,7 +5,6 @@ import { formatScore, whiteWinChance } from '../lib/review'
 import { Assets, type FileName } from './assets'
 import { Cameras, type ViewName } from './cameras'
 import { Chamber } from './chamber'
-import { chairGeometry } from './chair'
 import { ChessSet } from './chessset'
 import { Contact } from './contact'
 import { Develop, type Focus } from './develop'
@@ -25,6 +24,7 @@ import { PIECES, startPlacements, type PieceId } from './positions'
 import { Screen } from './screen'
 import { Show, type ShowState } from './show'
 import { Table } from './table'
+import { Things } from './things'
 import { openingSpot, Walker } from './walker'
 
 export type StageState = ShowState & { view: ViewName; mount: PieceId | null; lastIndex: number; label: string; canUndo: boolean; turn: 'w' | 'b' }
@@ -53,7 +53,7 @@ export class Stage {
   private develop!: Develop
   private reflection!: Reflection
   private contact!: Contact
-  private readonly focus: Focus = { distance: 0.2, aperture: 0.0011 }
+  private readonly focus: Focus = { distance: 0.2, aperture: 0.0007 }
   private lights!: Lights
   private set!: ChessSet
   private table!: Table
@@ -62,7 +62,7 @@ export class Stage {
   private glass!: Glass
   private players!: Players
   private screen!: Screen
-  private chair = chairGeometry(3)
+  private things!: Things
   private quality = 0
   private time = 0
   private frame = 0
@@ -124,13 +124,14 @@ export class Stage {
         this.scene.add(this.set.group)
       }],
       ['Setting the table', () => {
-        this.table = new Table(this.assets, this.material)
+        this.things = new Things(this.assets)
+        this.table = new Table(this.assets, this.things)
         this.scene.add(this.table.group)
       }],
       ['Building the glass room', () => {
         this.lights = new Lights(QUALITY[this.quality].shadow)
         this.scene.add(this.lights.group)
-        this.chamber = new Chamber(this.assets, this.material, this.chair)
+        this.chamber = new Chamber(this.assets, this.things, this.material)
         this.glass = new Glass()
         this.scene.add(this.chamber.group)
       }],
@@ -142,11 +143,11 @@ export class Stage {
         this.scene.add(this.glass.mesh)
       }],
       ['Seating the players', () => {
-        this.players = new Players(this.material, this.chair, this.table.glasses)
+        this.players = new Players(this.material, () => this.things.make('chair'), this.table.glasses)
         this.scene.add(this.players.group)
       }],
       ['Letting the audience in', () => {
-        this.hall = new Hall(this.screen)
+        this.hall = new Hall(this.assets, this.screen)
         this.scene.add(this.hall.group)
       }],
     ]
@@ -203,6 +204,7 @@ export class Stage {
     this.playback.update(dt)
     const cue = this.playback.hand
     this.players.update(this.time, dt, cue, this.calm)
+    this.table.shade()
     this.subjectsMoved()
     if (this.cameras.view === 'board') this.walker.update(dt, this.playback.poses, cue, this.calm)
     this.cameras.update(dt)
@@ -213,8 +215,8 @@ export class Stage {
     this.lights.frame(this.cameras.camera.position.distanceTo(this.table.group.position.clone().setY(BOARD.top)) < 0.45)
     this.chamber.level(this.light)
     this.hall.level(this.light)
-    this.renderer.toneMappingExposure = 1.15 + 0.15 * this.light
-    this.scene.environmentIntensity = 0.25 + 0.75 * this.light
+    this.renderer.toneMappingExposure = 1.45 + 0.2 * this.light
+    this.scene.environmentIntensity = 0.2 + 0.52 * this.light
     this.look(dt)
   }
 
@@ -231,11 +233,12 @@ export class Stage {
     if (!this.cameras.small && gap > 0.05) return
     // Focus on what is in the middle of the picture, taking a moment to get there, as an eye does.
     const ray = new Raycaster()
-    let best = 0.6
-    for (const [u, v] of [[0, -0.05], [0, -0.25], [-0.12, -0.1], [0.12, -0.1]]) {
+    const at = (u: number, v: number) => {
       ray.setFromCamera(new Vector2(u, v), camera)
-      best = Math.min(best, this.set.reach(ray.ray, this.playback.poses))
+      return this.set.reach(ray.ray, this.playback.poses)
     }
+    let best = at(0, 0)
+    if (best > 0.6) best = Math.min(0.6, ...[[0, -0.2], [-0.12, -0.1], [0.12, -0.1]].map(([u, v]) => at(u, v)))
     const wanted = Math.max(0.05, best)
     this.focus.distance += (wanted - this.focus.distance) * (dt ? damp(5, dt) : 1)
   }
@@ -253,10 +256,10 @@ export class Stage {
     const q = QUALITY[this.quality]
     this.frame++
     const { camera } = this.cameras
-    if (this.frame % q.every === 0 || this.manual) this.renderer.shadowMap.needsUpdate = true
     this.renderer.info.reset()
     // Behind one-way glass the hall cannot be seen from inside, so it is only drawn from the hall.
     this.hall.group.visible = camera.position.z > ROOM.glass
+    if (this.frame % q.every === 0 || this.manual) this.lights.cast(this.renderer, this.scene)
     this.contact.update(this.renderer, this.playback.poses)
     const height = this.renderer.getDrawingBufferSize(new Vector2()).y
     const nearTable = camera.position.length() < 3.2
@@ -435,11 +438,10 @@ export class Stage {
     document.removeEventListener('visibilitychange', this.onVisible)
     this.listeners.clear()
     this.show.dispose()
-    for (const part of [this.set, this.table, this.players, this.chamber, this.hall, this.glass, this.lights, this.screen, this.contact, this.reflection, this.develop]) part?.dispose()
+    for (const part of [this.set, this.table, this.things, this.players, this.chamber, this.hall, this.glass, this.lights, this.screen, this.contact, this.reflection, this.develop]) part?.dispose()
     this.assets.dispose()
     this.environment?.dispose()
     this.material.dispose()
-    this.chair.dispose()
     this.renderer.dispose()
     this.renderer.forceContextLoss()
   }

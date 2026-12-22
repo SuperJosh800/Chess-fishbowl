@@ -1,12 +1,12 @@
 // Light for the glass room. Most of it is the room itself: a probe taken at the table once everything is
 // built. One lamp among the ceiling panels adds direction and casts the shadows. Moments can dim it all.
 
-import { DirectionalLight, Group, PMREMGenerator, type Scene, type WebGLRenderer, type WebGLRenderTarget } from 'three'
+import { DirectionalLight, Group, PerspectiveCamera, PMREMGenerator, WebGLRenderTarget, type Scene, type WebGLRenderer } from 'three'
 import { BOARD } from './layout'
 import { keyOnBoard } from './wood'
 
 /** Where the lamp hangs, and its brightness and colour. The baked light uses the same numbers. */
-export const KEY = { position: [-1.15, 2.78, 1.25] as const, color: 0xffeedd, power: 1.7 }
+export const KEY = { position: [-0.35, 2.78, -1.5] as const, color: 0xffeedd, power: 3.6 }
 
 /** What polished surfaces and faces see around them, taken a little above the board. */
 export function probe(renderer: WebGLRenderer, scene: Scene): WebGLRenderTarget {
@@ -20,6 +20,8 @@ export class Lights {
   readonly group = new Group()
   readonly key = new DirectionalLight(KEY.color, KEY.power)
   private span = 0
+  private readonly nothing = new WebGLRenderTarget(1, 1)
+  private readonly nowhere = new PerspectiveCamera(1, 1, 0.01, 0.02)
 
   constructor(shadowSize: number) {
     this.key.castShadow = true
@@ -31,6 +33,10 @@ export class Lights {
     // Seen by every pass, the board's reflection included.
     this.key.layers.enable(3)
     this.group.add(this.key, this.key.target)
+    this.nowhere.position.set(0, 60, 0)
+    this.nowhere.lookAt(0, 90, 1)
+    this.nowhere.layers.enable(1)
+    this.nowhere.updateMatrixWorld()
     this.frame(false)
   }
 
@@ -60,6 +66,18 @@ export class Lights {
     keyOnBoard.value.set(c.r, c.g, c.b).multiplyScalar((power * down) / Math.PI)
   }
 
+  /**
+   * Draws the shadows. three asks the camera of the next picture which things may cast them, and no picture
+   * shows the stand-ins; so this looks at an empty corner with a camera that would.
+   */
+  cast(renderer: WebGLRenderer, scene: Scene) {
+    renderer.shadowMap.needsUpdate = true
+    const before = renderer.getRenderTarget()
+    renderer.setRenderTarget(this.nothing)
+    renderer.render(scene, this.nowhere)
+    renderer.setRenderTarget(before)
+  }
+
   setShadowSize(size: number) {
     const s = this.key.shadow
     if (s.mapSize.x === size) return
@@ -71,5 +89,6 @@ export class Lights {
 
   dispose() {
     this.key.dispose()
+    this.nothing.dispose()
   }
 }

@@ -249,7 +249,7 @@ def queen_top(profile, step):
         a = np.pi * (i + 0.5) / 4
         across = X * -np.sin(a) + Z * np.cos(a)
         ahead = np.abs(X * np.cos(a) + Z * np.sin(a))
-        scoop = np.sqrt(across**2 + (Y - 80.7 - 0.12 * (ahead - 11)) ** 2) - 4.1
+        scoop = np.sqrt(across**2 + (Y - 79.4 - 0.12 * (ahead - 11)) ** 2) - 4.0
         cut = np.minimum(cut, np.maximum(scoop, 8.3 - ahead))
     d = smax(d, -cut, 0.28)
     return d, np.maximum(d, np.maximum(51.9 - Y, Y - 82.2)), at, 51.9

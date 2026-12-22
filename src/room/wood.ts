@@ -25,7 +25,7 @@ vec3 towards(vec3 from, vec3 to) {
 `
 
 /** The board as a mirror image in a piece's lacquer: checks, border and table, blurred by distance. */
-const BOARD_BELOW = /* glsl */ `
+export const BOARD_BELOW = /* glsl */ `
 uniform vec3 paleSquare; uniform vec3 darkSquare; uniform vec3 borderTone; uniform vec3 tableTone; uniform vec3 keyOnBoard;
 vec3 boardFrom(vec2 at, float blur) {
   vec2 p = at / ${SQUARE.toFixed(3)};
@@ -39,20 +39,24 @@ vec3 boardFrom(vec2 at, float blur) {
 }
 `
 
+export const belowUniforms = () => ({
+  paleSquare: linear(0xe0c79c),
+  darkSquare: linear(0x5c4131),
+  borderTone: linear(0x2c1f18),
+  tableTone: linear(0x5a3525),
+  keyOnBoard,
+})
+
 export function pieceMaterial(assets: Assets, neighbours: boolean) {
   return patched(
-    { roughness: 0.44, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.17, specularIntensity: 0.7 },
+    { roughness: 0.44, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.2, specularIntensity: 0.7 },
     {
       key: `piece${neighbours ? '+' : ''}`,
       uniforms: {
         box: { value: assets.texture('end-box.webp') },
         ebony: { value: assets.texture('end-ebony.webp') },
         fibre: { value: assets.texture('fibre.webp') },
-        paleSquare: linear(0xdcc08e),
-        darkSquare: linear(0x6a4229),
-        borderTone: linear(0x2c1b14),
-        tableTone: linear(0x6f3a26),
-        keyOnBoard,
+        ...belowUniforms(),
       },
       // `tone`: 0 white, 1 black, and a random number per piece. `near0..3`: x, z, radius (negative = black), top.
       vertexHead: /* glsl */ `
@@ -144,7 +148,7 @@ export function pieceMaterial(assets: Assets, neighbours: boolean) {
           float t = min(drop / max(-to.y, 0.004), 1.4);
           vec3 board = boardFrom(from.xz + to.xz * t, t * cone / max(-to.y, 0.08)) * floorLight;
           // In front of the foot the board lies in the piece's own shade.
-          board *= mix(0.45, 1.0, smoothstep(0.0, 0.016, t));
+          board *= mix(0.4, 0.9, smoothstep(0.0, 0.02, t));
           env = mix(env, board, smoothstep(0.02, -0.03 - cone * 0.4, to.y));
         }
         // Around: the nearest other pieces.
@@ -161,7 +165,7 @@ export function pieceMaterial(assets: Assets, neighbours: boolean) {
           float k = clamp((y - vFoot) / max(vNear[i].w - vFoot, 1e-3), 0.0, 1.0);
           float girth = r * mix(1.0, 0.42, smoothstep(0.02, 0.32, k)) + r * 0.2 * smoothstep(0.55, 0.8, k);
           float cover = smoothstep(girth + blur, girth - blur, off) * smoothstep(vNear[i].w + blur, vNear[i].w - blur - 0.004, y) * step(r * 0.5, along);
-          vec3 tone = vNear[i].z < 0.0 ? vec3(0.02, 0.015, 0.012) : vec3(0.60, 0.42, 0.21);
+          vec3 tone = vNear[i].z < 0.0 ? vec3(0.02, 0.015, 0.012) : vec3(0.60, 0.44, 0.26);
           float round = sqrt(clamp(1.0 - pow(off / max(girth, 1e-4), 2.0), 0.0, 1.0));
           env = mix(env, tone * floorLight * (0.35 + 0.5 * round), cover * 0.92);
         }
@@ -227,6 +231,8 @@ export function boardMaterial(assets: Assets) {
         vec2 b = vAt.xz;
         vec2 dx = dFdx(b), dy = dFdy(b);
         float w = max(length(vec2(length(dx), length(dy))) * 0.6, 0.00002);
+        // The same, across and along the board on their own: seen low, one is far wider than the other.
+        vec2 w2 = max(vec2(length(vec2(dx.x, dy.x)), length(vec2(dx.y, dy.y))) * 0.6, 0.00002);
         float edge = max(abs(b.x), abs(b.y));
         float tone = 0.0;
         vec3 wood;
@@ -249,8 +255,12 @@ export function boardMaterial(assets: Assets) {
           wood *= mix(vec3(1.0), vec3(1.05, 1.0, 0.92), n2 - 0.4);
           // Hairline joints. The finish dips into them, and no two squares sit dead level.
           vec2 to = SQ * 0.5 - abs(p);
-          float seam = min(to.x, to.y);
-          wood *= 1.0 - 0.62 * smoothstep(0.00006 + w, 0.0, seam) * min(1.0, 0.00016 / w + 0.12);
+          vec2 seams = smoothstep(0.00006 + w2, vec2(0.0), to) * min(vec2(1.0), 0.00016 / w2 + 0.12);
+          vec2 ease = smoothstep(w2 * 0.9, vec2(0.0), to);
+          // The change from one wood to the other is smoothed over a pixel.
+          vec3 other = light ? textureLod(walnut, vec2(0.5), 11.0).rgb : textureLod(maple, vec2(0.5), 11.0).rgb;
+          wood = mix(wood, other, 0.5 * max(ease.x * step(abs(b.x) + w2.x, PLAY), ease.y * step(abs(b.y) + w2.y, PLAY)));
+          wood *= 1.0 - 0.62 * max(seams.x, seams.y);
           tilt.xz = (vec2(n2, n3) - 0.5) * 0.0045;
           vec2 lip = exp(-to / 0.00022) * sign(p) * 0.05;
           tilt.xz += lip * smoothstep(0.0006, 0.00005, w);
@@ -270,8 +280,9 @@ export function boardMaterial(assets: Assets) {
           wood *= 1.0 - 0.6 * smoothstep(0.00005 + w, 0.0, mitre) * min(1.0, 0.0002 / w + 0.1);
           // One line of maple between two hairlines of black.
           float ring = edge - PLAY - 0.0024;
-          float pale = line(ring, 0.0011, w);
-          float ink = line(ring, 0.0016, w) - pale;
+          float wr = ends ? w2.x : w2.y;
+          float pale = line(ring, 0.0011, wr);
+          float ink = line(ring, 0.0016, wr) - pale;
           vec3 strip = textureGrad(maple, at / 0.3, gx / 0.3, gy / 0.3).rgb;
           wood = mix(wood, vec3(0.006), clamp(ink, 0.0, 1.0));
           wood = mix(wood, strip * 0.94, pale);

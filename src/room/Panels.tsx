@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { LAST_PLY, MOMENTS, QUOTES, RECONSTRUCTED, REPORTED, SOURCES } from './game'
-import type { Stage, StageState } from './stage'
+import type { Stage, StageState } from './version'
 
 function Panel({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const close = useRef<HTMLButtonElement>(null)

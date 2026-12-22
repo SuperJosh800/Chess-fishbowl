@@ -135,3 +135,12 @@ Order at the end follows press reports. Ding is shown quietly and with dignity.
   and mirror included. Instanced seats and audience, one shadow light, capped pixel
   ratio, and four quality levels that step down by themselves. The hall is skipped from inside, where the glass is a mirror.
   Drawing stops while the tab is hidden, and everything is disposed when the visitor leaves.
+
+## 7. Two versions
+
+Josh asked to keep both. The switch at the top of the room picks one; the move and the view carry over.
+
+- **Blender** (default, `src/room/`): the version modelled and lit in Blender.
+- **OpenGL** (`src/room/classic/`, or `&version=code`): the first version, drawn entirely in code. It is kept as it was.
+
+They share the timeline, cameras, walking and controls, so changes to `layout.ts` must suit both.

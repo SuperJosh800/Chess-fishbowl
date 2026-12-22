@@ -43,7 +43,7 @@ export const GUKESH: Person = {
     hairColor: 0x15100e,
   },
   iris: 0x3c2212,
-  outfit: { jacket: 0x24478f, lapel: 0x213f7f, shirt: 0xeef0f4, trousers: 0x1c2130, shoes: 0x14110f },
+  outfit: { jacket: 0x263d6b, lapel: 0x213459, shirt: 0xeef0f4, trousers: 0x1c2130, shoes: 0x14110f },
   build: 0.96,
 }
 

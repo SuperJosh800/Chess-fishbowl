@@ -1,21 +1,26 @@
 // Puts everything together: builds the scene, runs the clock, listens to the visitor, draws.
 
-import { ACESFilmicToneMapping, Color, Raycaster, Scene, Vector2, WebGLRenderer, type Material, type Texture } from 'three'
+import { Color, Raycaster, Scene, Vector2, WebGLRenderer, type Material, type WebGLRenderTarget } from 'three'
 import { formatScore, whiteWinChance } from '../lib/review'
+import { Assets, type FileName } from './assets'
 import { Cameras, type ViewName } from './cameras'
 import { Chamber } from './chamber'
 import { chairGeometry } from './chair'
 import { ChessSet } from './chessset'
+import { Contact } from './contact'
+import { Develop, type Focus } from './develop'
+import files from './files.json'
 import { MOMENTS } from './game'
 import { Glass } from './glass'
 import { Hall } from './hall'
-import { BOARD, ROOM } from './layout'
-import { Lights, surroundings } from './lights'
+import { BOARD, ROOM, TABLE } from './layout'
+import { Lights, probe } from './lights'
 import { figureMaterial } from './materials'
 import { damp } from './math'
 import { pieceGeometries } from './pieces'
 import { Playback } from './playback'
 import { Players } from './players'
+import { Reflection } from './reflection'
 import { PIECES, startPlacements, type PieceId } from './positions'
 import { Screen } from './screen'
 import { Show, type ShowState } from './show'
@@ -26,10 +31,10 @@ export type StageState = ShowState & { view: ViewName; mount: PieceId | null; la
 
 /** Settings from best to lightest. The stage steps down by itself when frames take too long. */
 const QUALITY = [
-  { ratio: 1.75, shadow: 2048, mirror: 720, crowd: 1, every: 1 },
-  { ratio: 1.35, shadow: 2048, mirror: 480, crowd: 1, every: 2 },
-  { ratio: 1, shadow: 1024, mirror: 0, crowd: 0.6, every: 2 },
-  { ratio: 0.75, shadow: 1024, mirror: 0, crowd: 0.3, every: 4 },
+  { ratio: 1.75, shadow: 2048, mirror: 720, below: 0.5, crowd: 1, every: 1, fine: true, focus: true },
+  { ratio: 1.35, shadow: 2048, mirror: 480, below: 0.4, crowd: 1, every: 1, fine: true, focus: true },
+  { ratio: 1, shadow: 1024, mirror: 0, below: 0.33, crowd: 0.6, every: 2, fine: false, focus: false },
+  { ratio: 0.75, shadow: 1024, mirror: 0, below: 0, crowd: 0.3, every: 4, fine: false, focus: false },
 ]
 
 const pause = () => new Promise<void>((done) => setTimeout(done))
@@ -43,7 +48,12 @@ export class Stage {
   private readonly scene = new Scene()
   private readonly canvas: HTMLCanvasElement
   private readonly material: Material = figureMaterial()
-  private environment!: Texture
+  private readonly assets = new Assets()
+  private environment!: WebGLRenderTarget
+  private develop!: Develop
+  private reflection!: Reflection
+  private contact!: Contact
+  private readonly focus: Focus = { distance: 0.2, aperture: 0.0011 }
   private lights!: Lights
   private set!: ChessSet
   private table!: Table
@@ -71,10 +81,10 @@ export class Stage {
 
   constructor(canvas: HTMLCanvasElement, calm: boolean) {
     this.canvas = canvas
-    this.renderer = new WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer: true, powerPreference: 'high-performance' })
-    this.renderer.toneMapping = ACESFilmicToneMapping
+    this.renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' })
     this.renderer.shadowMap.enabled = true
     this.renderer.shadowMap.autoUpdate = false
+    this.renderer.info.autoReset = false
     this.scene.background = new Color(0x05060a)
     this.cameras = new Cameras({
       poses: this.playback.poses,
@@ -99,31 +109,41 @@ export class Stage {
 
   /** Builds the scene in small pieces, so that the page can show progress. */
   async build(progress: (share: number, label: string) => void) {
+    progress(0, 'Fetching the set and the furniture')
+    await this.assets.load(Object.keys(files) as FileName[], (share) => progress(share * 0.7, 'Fetching the set and the furniture')).catch((error) => {
+      if (!this.closed) throw error
+    })
+    if (this.closed) return false
     const steps: [string, () => void][] = [
-      ['Lighting the room', () => {
-        this.environment = surroundings(this.renderer)
-        this.scene.environment = this.environment
-        this.lights = new Lights(QUALITY[this.quality].shadow)
-        this.scene.add(this.lights.group)
-      }],
-      ['Turning the pieces', () => {
-        const fine = pieceGeometries(true)
-        this.set = new ChessSet(fine, pieceGeometries(false))
-        this.screen = new Screen(fine)
+      ['Setting out the pieces', () => {
+        this.develop = new Develop(this.renderer, 4)
+        this.reflection = new Reflection()
+        this.contact = new Contact(this.assets.texture('contact.webp'), 1024)
+        this.set = new ChessSet(this.assets)
+        this.screen = new Screen(pieceGeometries(this.assets, 1))
         this.scene.add(this.set.group)
       }],
       ['Setting the table', () => {
-        this.table = new Table(this.material)
+        this.table = new Table(this.assets, this.material)
         this.scene.add(this.table.group)
+      }],
+      ['Building the glass room', () => {
+        this.lights = new Lights(QUALITY[this.quality].shadow)
+        this.scene.add(this.lights.group)
+        this.chamber = new Chamber(this.assets, this.material, this.chair)
+        this.glass = new Glass()
+        this.scene.add(this.chamber.group)
+      }],
+      ['Lighting the room', () => {
+        this.chamber.level(1)
+        this.lights.level(1)
+        this.environment = probe(this.renderer, this.scene)
+        this.scene.environment = this.environment.texture
+        this.scene.add(this.glass.mesh)
       }],
       ['Seating the players', () => {
         this.players = new Players(this.material, this.chair, this.table.glasses)
         this.scene.add(this.players.group)
-      }],
-      ['Building the glass room', () => {
-        this.chamber = new Chamber(this.material, this.chair)
-        this.glass = new Glass()
-        this.scene.add(this.chamber.group, this.glass.mesh)
       }],
       ['Letting the audience in', () => {
         this.hall = new Hall(this.screen)
@@ -131,12 +151,12 @@ export class Stage {
       }],
     ]
     for (const [i, [label, run]] of steps.entries()) {
-      progress(i / (steps.length + 1), label)
+      progress(0.7 + (0.3 * i) / (steps.length + 1), label)
       await pause()
       if (this.closed) return false
       run()
     }
-    progress(steps.length / (steps.length + 1), 'Opening the doors')
+    progress(0.97, 'Opening the doors')
     await pause()
     this.resize()
     this.applyQuality()
@@ -193,8 +213,31 @@ export class Stage {
     this.lights.frame(this.cameras.camera.position.distanceTo(this.table.group.position.clone().setY(BOARD.top)) < 0.45)
     this.chamber.level(this.light)
     this.hall.level(this.light)
-    this.renderer.toneMappingExposure = 1.02 * (0.86 + 0.14 * this.light)
-    this.scene.environmentIntensity = 0.35 + 0.65 * this.light
+    this.renderer.toneMappingExposure = 1.15 + 0.15 * this.light
+    this.scene.environmentIntensity = 0.25 + 0.75 * this.light
+    this.look(dt)
+  }
+
+  /** Sets the depth range and the focus for where the camera is now. */
+  private look(dt: number) {
+    const { camera } = this.cameras
+    const { x, y, z } = camera.position
+    const gap = Math.hypot(Math.max(0, Math.abs(x) - TABLE.width / 2), Math.max(0, y - BOARD.top - 0.1), Math.max(0, Math.abs(z) - TABLE.depth / 2))
+    const near = Math.min(0.1, 0.0025 + gap * 0.2)
+    if (Math.abs(near - camera.near) > near * 0.02) {
+      camera.near = near
+      camera.updateProjectionMatrix()
+    }
+    if (!this.cameras.small && gap > 0.05) return
+    // Focus on what is in the middle of the picture, taking a moment to get there, as an eye does.
+    const ray = new Raycaster()
+    let best = 0.6
+    for (const [u, v] of [[0, -0.05], [0, -0.25], [-0.12, -0.1], [0.12, -0.1]]) {
+      ray.setFromCamera(new Vector2(u, v), camera)
+      best = Math.min(best, this.set.reach(ray.ray, this.playback.poses))
+    }
+    const wanted = Math.max(0.05, best)
+    this.focus.distance += (wanted - this.focus.distance) * (dt ? damp(5, dt) : 1)
   }
 
   private subjectsMoved() {
@@ -202,7 +245,7 @@ export class Stage {
     const { view, camera } = this.cameras
     for (const [name, actor] of [['white', this.players.white], ['black', this.players.black]] as const)
       actor.figure.showHead(!(view === name && camera.position.distanceTo(actor.figure.eyePoint) < 0.17))
-    this.set.update(this.playback.poses)
+    this.set.update(this.playback.poses, camera.position, QUALITY[this.quality].fine)
     this.cameras.track(this.playback.poses)
   }
 
@@ -211,12 +254,16 @@ export class Stage {
     this.frame++
     const { camera } = this.cameras
     if (this.frame % q.every === 0 || this.manual) this.renderer.shadowMap.needsUpdate = true
-    this.renderer.info.autoReset = false
     this.renderer.info.reset()
     // Behind one-way glass the hall cannot be seen from inside, so it is only drawn from the hall.
     this.hall.group.visible = camera.position.z > ROOM.glass
+    this.contact.update(this.renderer, this.playback.poses)
+    const height = this.renderer.getDrawingBufferSize(new Vector2()).y
+    const nearTable = camera.position.length() < 3.2
+    this.reflection.draw(this.renderer, this.scene, camera, nearTable ? Math.round(height * q.below) : 0)
     this.glass.reflect(this.renderer, this.scene, camera, [this.hall.group, this.chamber.front], q.mirror)
-    this.renderer.render(this.scene, camera)
+    const small = camera.position.y < BOARD.top + 0.2 && Math.max(Math.abs(camera.position.x), Math.abs(camera.position.z)) < 0.4
+    this.develop.draw(this.scene, camera, q.focus && small ? this.focus : null)
     this.canvas.style.opacity = String(1 - this.cameras.fade)
   }
 
@@ -225,6 +272,8 @@ export class Stage {
     if (!clientWidth || !clientHeight) return
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, QUALITY[this.quality].ratio))
     this.renderer.setSize(clientWidth, clientHeight, false)
+    const size = this.renderer.getDrawingBufferSize(new Vector2())
+    this.develop?.resize(size.x, size.y)
     this.cameras.camera.aspect = clientWidth / clientHeight
     this.cameras.camera.updateProjectionMatrix()
     if (this.lights) this.draw()
@@ -386,7 +435,8 @@ export class Stage {
     document.removeEventListener('visibilitychange', this.onVisible)
     this.listeners.clear()
     this.show.dispose()
-    for (const part of [this.set, this.table, this.players, this.chamber, this.hall, this.glass, this.lights, this.screen]) part?.dispose()
+    for (const part of [this.set, this.table, this.players, this.chamber, this.hall, this.glass, this.lights, this.screen, this.contact, this.reflection, this.develop]) part?.dispose()
+    this.assets.dispose()
     this.environment?.dispose()
     this.material.dispose()
     this.chair.dispose()

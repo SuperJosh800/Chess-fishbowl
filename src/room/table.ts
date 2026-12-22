@@ -15,10 +15,12 @@ import {
   type Material,
 } from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import type { Assets } from './assets'
 import { clothGeometry, flagTexture, type Country } from './flags'
 import { assemble, block, painted, part, rod, slab } from './kit'
-import { BOARD, CLOCK, SQUARE, TABLE } from './layout'
-import { boardMaterial, woodMaterial } from './materials'
+import { BOARD, CLOCK, TABLE } from './layout'
+import { woodMaterial } from './materials'
+import { boardMaterial } from './wood'
 
 /** Where Gukesh's glass stands when nobody is holding it: x, z. */
 export const GLASS_AT = { w: [-0.29, -0.345], b: [0.29, 0.345] } as const
@@ -32,7 +34,7 @@ export class Table {
   private readonly sheet = painted(512, 724, () => {})
   private readonly owned: { dispose(): void }[] = [this.sheet.texture]
 
-  constructor(shared: Material) {
+  constructor(assets: Assets, shared: Material) {
     const wood = woodMaterial(0x8a5236, 0x54301f, { rings: 34, roughness: 0.34 })
     const accent = woodMaterial(0xc79055, 0x9d6a38, { rings: 60, roughness: 0.36 })
     this.add(slab(TABLE.width, TABLE.depth, TABLE.thickness, 0.035, 0.006), wood, [0, TABLE.top, 0])
@@ -66,36 +68,7 @@ export class Table {
     }
     this.add(mergeGeometries(inlay), accent, [0, 0, 0], false)
 
-    // The board, with letters and numbers on its frame.
-    const board = this.add(slab(BOARD.size, BOARD.size, BOARD.thickness, 0.004, 0.0018), boardMaterial(SQUARE, BOARD.play / 2), [0, BOARD.top, 0])
-    board.castShadow = true
-    const names = painted(2048, 2048, (c) => {
-      c.fillStyle = '#d9b479'
-      c.textAlign = 'center'
-      c.textBaseline = 'middle'
-      c.font = '600 52px Georgia, "Times New Roman", serif'
-      const at = (m: number) => (m / BOARD.size + 0.5) * 2048
-      // The texture's right is +x and its bottom is +z.
-      for (let i = 0; i < 8; i++) {
-        const along = (i - 3.5) * SQUARE
-        for (const s of [-1, 1]) {
-          c.save()
-          c.translate(at(s * 0.2135), at(along))
-          c.rotate(s < 0 ? Math.PI / 2 : -Math.PI / 2)
-          c.fillText('abcdefgh'[i], 0, 0)
-          c.restore()
-          c.save()
-          c.translate(at(along), at(s * 0.2135))
-          c.rotate(s < 0 ? Math.PI : 0)
-          c.fillText(String(i + 1), 0, 0)
-          c.restore()
-        }
-      }
-    }).texture
-    const letters = new MeshStandardMaterial({ map: names, transparent: true, roughness: 0.4, depthWrite: false })
-    const lettering = this.add(new PlaneGeometry(BOARD.size, BOARD.size).rotateX(-Math.PI / 2), letters, [0, BOARD.top + 0.00012, 0], false)
-    lettering.renderOrder = 1
-    this.owned.push(names)
+    this.add(slab(BOARD.size, BOARD.size, BOARD.thickness, 0.004, 0.0018), boardMaterial(assets), [0, BOARD.top, 0])
 
     // The clock: a low wedge with two dashed displays and a rocker.
     const clock: BufferGeometry[] = [

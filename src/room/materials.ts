@@ -84,34 +84,6 @@ function patched(parameters: MeshStandardMaterialParameters, patch: Patch) {
 
 const uniform = (hex: number) => ({ value: new Color(hex) })
 
-/** Turned pieces: boxwood and ebonised wood in one material, picked by the instance's `tone`. */
-export function pieceMaterial() {
-  return patched(
-    { roughness: 0.36, metalness: 0, envMapIntensity: 1 },
-    {
-      key: 'piece',
-      vertexHead: 'attribute vec2 tone; attribute float shade; varying vec2 vTone; varying float vShade;',
-      vertex: 'vTone = tone; vShade = shade;',
-      head: 'varying vec2 vTone; varying float vShade; uniform vec3 boxA; uniform vec3 boxB; uniform vec3 ebonyA; uniform vec3 ebonyB;',
-      uniforms: {
-        boxA: uniform(0xe9cd98),
-        boxB: uniform(0xc4935a),
-        ebonyA: uniform(0x34231a),
-        ebonyB: uniform(0x140d0a),
-      },
-      color: /* glsl */ `
-        vec2 g = woodGrain(vAt + vec3(0.021 + vTone.y * 0.013, vTone.y * 0.37, vTone.y * 0.009), 330.0, 1500.0);
-        vec3 box = mix(boxA, boxB, g.x * 0.8);
-        vec3 ebony = mix(ebonyA, ebonyB, g.x);
-        diffuseColor.rgb = mix(box, ebony, vTone.x) * mix(1.0, vShade, 0.9);
-        // Nothing shines at the bottom of a cut.
-        finish = (g.y - 0.5) * 0.14 - vTone.x * 0.05 + (1.0 - vShade) * 0.6;
-      `,
-    },
-  )
-}
-
-/** Furniture wood; the grain runs along z unless `upright`. */
 export function woodMaterial(light: number, dark: number, options: { rings?: number; roughness?: number; upright?: boolean } = {}) {
   const { rings = 60, roughness = 0.38, upright = false } = options
   return patched(
@@ -127,54 +99,6 @@ export function woodMaterial(light: number, dark: number, options: { rings?: num
         float band = noise3(vec3(wp.x * 30.0, wp.y * 2.2, wp.z * 30.0));
         diffuseColor.rgb = mix(woodA, woodB, clamp(g.x * 0.85 + (band - 0.5) * 0.28, 0.0, 1.0));
         finish = (g.y - 0.5) * 0.2 + (band - 0.5) * 0.12;
-      `,
-    },
-  )
-}
-
-/** The playing surface: 64 squares cut from different planks, an inlaid line, and a dark frame. */
-export function boardMaterial(square: number, half: number) {
-  return patched(
-    { roughness: 0.42, metalness: 0 },
-    {
-      key: 'board',
-      head: 'uniform float square; uniform float halfPlay; uniform vec3 lightA; uniform vec3 lightB; uniform vec3 darkA; uniform vec3 darkB; uniform vec3 frameA; uniform vec3 frameB; uniform vec3 inlay;',
-      uniforms: {
-        square: { value: square },
-        halfPlay: { value: half },
-        lightA: uniform(0xecd3a4),
-        lightB: uniform(0xc99f68),
-        darkA: uniform(0x7a5136),
-        darkB: uniform(0x472d1d),
-        frameA: uniform(0x4a2a1a),
-        frameB: uniform(0x2a160e),
-        inlay: uniform(0xd9b479),
-      },
-      color: /* glsl */ `
-        vec2 b = vAt.xz;
-        vec2 cell = floor(b / square + 4.0);
-        float edge = max(abs(b.x), abs(b.y));
-        float play = 1.0 - step(halfPlay, edge);
-        float n = hash31(vec3(cell, 7.0) + 0.5);
-        // Each square is its own cut: shifted, and turned a little.
-        float turn = (hash31(vec3(cell, 3.0) + 0.5) - 0.5) * 0.22;
-        vec2 c = mat2(cos(turn), -sin(turn), sin(turn), cos(turn)) * b;
-        vec3 cut = vec3(vAt.y + 0.03 + n * 0.05, c.x + n * 3.0, c.y + (n - 0.5) * 0.3);
-        vec3 rim = abs(b.x) > abs(b.y) ? vec3(vAt.y + 0.05, b.y + 9.0, b.x) : vec3(vAt.y + 0.05, b.x, b.y);
-        vec2 g = woodGrain(play > 0.5 ? cut : rim, 170.0, 1300.0);
-        float pale = mod(cell.x + cell.y, 2.0);
-        vec3 squares = mix(mix(darkA, darkB, g.x), mix(lightA, lightB, g.x * 0.75), pale) * (0.9 + n * 0.2);
-        vec3 frame = mix(frameA, frameB, g.x);
-        diffuseColor.rgb = mix(frame, squares, play);
-        // Hairline joints between the squares, and the inlay around them.
-        vec2 to = abs(fract(b / square + 0.5) - 0.5) * square;
-        float line = min(to.x, to.y);
-        float w = max(fwidth(line), 0.00005);
-        diffuseColor.rgb *= 1.0 - 0.55 * play * (1.0 - smoothstep(0.00012, 0.00012 + w * 1.5, line)) * clamp(0.0006 / w, 0.0, 1.0);
-        float ring = abs(edge - halfPlay - 0.0022);
-        float inlaid = 1.0 - smoothstep(0.0013, 0.0013 + max(fwidth(edge), 0.00005), ring);
-        diffuseColor.rgb = mix(diffuseColor.rgb, inlay * (0.85 + g.y * 0.3), inlaid);
-        finish = (g.y - 0.5) * 0.24;
       `,
     },
   )

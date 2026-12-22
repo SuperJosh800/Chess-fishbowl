@@ -9,6 +9,7 @@ import { clamp, damp, lerp, smooth, smoother } from './math'
 import { DING, GUKESH } from './people'
 import type { HandCue } from './playback'
 import { PIECES } from './positions'
+import { MIRRORED } from './reflection'
 import { GLASS_AT } from './table'
 
 type V3 = [number, number, number]
@@ -148,6 +149,10 @@ class Actor {
       { detail: 0.92, layer: 2, shadow: false },
       { detail: 0.5, layer: 1, shadow: true },
     ])
+    // The light stand-in is also what the polished board reflects.
+    this.figure.root.traverse((o) => {
+      if (o.layers.isEnabled(1)) o.layers.enable(MIRRORED)
+    })
     const turn = (this.forward * Math.PI) / 2
     this.figure.root.position.set(-this.forward * SEAT.hip, SEAT.hipHeight, 0)
     this.figure.root.rotation.y = turn

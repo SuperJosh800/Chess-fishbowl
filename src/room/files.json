@@ -1,0 +1,54 @@
+{
+  "carpet.webp": {
+    "size": 262368,
+    "hash": "255b213fd6"
+  },
+  "contact.webp": {
+    "size": 3700,
+    "hash": "8425be11df"
+  },
+  "end-box.webp": {
+    "size": 144494,
+    "hash": "83c6608096"
+  },
+  "end-ebony.webp": {
+    "size": 70220,
+    "hash": "307c03396f"
+  },
+  "fibre.webp": {
+    "size": 197098,
+    "hash": "29132c3333"
+  },
+  "leather.webp": {
+    "size": 234882,
+    "hash": "65ecab3818"
+  },
+  "light-room.webp": {
+    "size": 99544,
+    "hash": "6ba01e3559"
+  },
+  "mahogany.webp": {
+    "size": 231666,
+    "hash": "77870acbc8"
+  },
+  "maple.webp": {
+    "size": 246410,
+    "hash": "beac6033ea"
+  },
+  "room.glb": {
+    "size": 125488,
+    "hash": "a864c9e35c"
+  },
+  "set.glb": {
+    "size": 1545644,
+    "hash": "e7d2b7b2bc"
+  },
+  "walnut.webp": {
+    "size": 353258,
+    "hash": "3bbdad5c43"
+  },
+  "weave.webp": {
+    "size": 222428,
+    "hash": "89a85cbb9b"
+  }
+}

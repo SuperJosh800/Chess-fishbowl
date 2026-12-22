@@ -1,4 +1,36 @@
 {
+  "arbiter1-gloss.webp": {
+    "size": 9244,
+    "hash": "582a34624f"
+  },
+  "arbiter1-relief.webp": {
+    "size": 84360,
+    "hash": "578e7ce7e0"
+  },
+  "arbiter1-skin.webp": {
+    "size": 33554,
+    "hash": "4f4ce1422e"
+  },
+  "arbiter1.glb": {
+    "size": 508328,
+    "hash": "a572ff69bb"
+  },
+  "arbiter2-gloss.webp": {
+    "size": 8884,
+    "hash": "cddddc8025"
+  },
+  "arbiter2-relief.webp": {
+    "size": 99716,
+    "hash": "e00966e1c0"
+  },
+  "arbiter2-skin.webp": {
+    "size": 20634,
+    "hash": "dce30abb1f"
+  },
+  "arbiter2.glb": {
+    "size": 541872,
+    "hash": "ea81282de2"
+  },
   "carpet.webp": {
     "size": 262368,
     "hash": "255b213fd6"
@@ -6,6 +38,22 @@
   "contact.webp": {
     "size": 3700,
     "hash": "8425be11df"
+  },
+  "ding-gloss.webp": {
+    "size": 22172,
+    "hash": "a42a4f8044"
+  },
+  "ding-relief.webp": {
+    "size": 451482,
+    "hash": "3117d682c5"
+  },
+  "ding-skin.webp": {
+    "size": 62292,
+    "hash": "67c1559010"
+  },
+  "ding.glb": {
+    "size": 1277760,
+    "hash": "fe8fd89a00"
   },
   "end-box.webp": {
     "size": 144494,
@@ -18,6 +66,22 @@
   "fibre.webp": {
     "size": 197098,
     "hash": "29132c3333"
+  },
+  "gukesh-gloss.webp": {
+    "size": 22556,
+    "hash": "c243768a4d"
+  },
+  "gukesh-relief.webp": {
+    "size": 551640,
+    "hash": "876d9f8003"
+  },
+  "gukesh-skin.webp": {
+    "size": 199122,
+    "hash": "74dd2e49eb"
+  },
+  "gukesh.glb": {
+    "size": 1623940,
+    "hash": "e8d96a3ee7"
   },
   "leather.webp": {
     "size": 234882,
@@ -42,6 +106,10 @@
   "set.glb": {
     "size": 1547896,
     "hash": "54e81933fe"
+  },
+  "strands.webp": {
+    "size": 120012,
+    "hash": "dee8fcd4df"
   },
   "things.glb": {
     "size": 674664,

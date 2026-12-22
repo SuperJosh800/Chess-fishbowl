@@ -15,7 +15,7 @@ import {
   type Material,
 } from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { Figure, HANDS, handTurn } from './figure'
+import { Figure, handTurn } from './figure'
 import { clothGeometry, flagTexture, type Country } from './flags'
 import { assemble, block, painted, part } from './kit'
 import { ROOM, SEAT } from './layout'
@@ -102,7 +102,7 @@ export class Chamber {
     this.add(new BoxGeometry(halfWidth * 2 + 0.1, 0.012, 0.012), this.edge, [0, -0.03, glass + 0.355], this.front)
 
     this.flags(things)
-    this.desks(shared, things)
+    this.desks(assets, shared, things)
     this.level(1)
   }
 
@@ -126,7 +126,7 @@ export class Chamber {
     }
   }
 
-  private desks(shared: Material, things: Things) {
+  private desks(assets: Assets, shared: Material, things: Things) {
     const papers: BufferGeometry[] = []
     for (const s of [-1, 1]) {
       const [x, z] = [s * 2.72, -1.5]
@@ -149,13 +149,13 @@ export class Chamber {
       seat.rotation.y = turn
       this.group.add(seat)
 
-      const figure = new Figure(ARBITERS[s < 0 ? 0 : 1], shared, [{ detail: 0.46, layer: 0, shadow: true }])
+      const figure = new Figure(assets, ARBITERS[s < 0 ? 0 : 1], [{ level: 1, layer: 0, shadow: true }])
       figure.root.position.set(cx, SEAT.hipHeight, cz)
       figure.root.rotation.y = turn
       this.group.add(figure.root)
       figure.root.updateMatrixWorld(true)
       figure.torso(
-        { lean: 0.2, twist: 0, roll: 0, forward: 0, rise: 0, nod: 0, tilt: 0, follow: 0.9, lids: 1, smile: 0, wide: 0, sorrow: 0, breath: 0 },
+        { lean: 0.2, twist: 0, roll: 0, forward: 0, rise: 0, nod: 0, tilt: 0, follow: 0.9, lids: 1, smile: 0, wide: 0, sorrow: 0, focus: 0.2, breath: 0 },
         0,
         new Vector3(0, 0.95, 0),
       )
@@ -164,7 +164,7 @@ export class Chamber {
         const k = side === 'L' ? 1 : -1
         const wrist = figure.root.localToWorld(new Vector3(k * 0.15, 0.206, 0.3 + (side === 'R' ? 0.035 : 0)))
         const hand = world.clone().multiply(handTurn(new Vector3(-k * 0.84, -0.1, 0.45), new Vector3(0, -1, 0)))
-        figure.arm(side, { wrist, turn: hand, shape: HANDS.rest, pole: new Vector3(k * 0.9, -0.6, -0.5) })
+        figure.arm(side, { wrist, turn: hand, shape: figure.shapes.rest, pole: new Vector3(k * 0.9, -0.6, -0.5) })
         figure.leg(side, new Vector3(k * 0.12, 0.088 - SEAT.hipHeight, 0.4), new Vector3(k * 0.1, 0.7, 1))
       }
       this.arbiters.push(figure)

@@ -145,7 +145,7 @@ export class Stage {
         this.scene.add(this.glass.mesh)
       }],
       ['Seating the players', () => {
-        this.players = new Players(this.material, () => this.things.make('chair'), this.table.glasses)
+        this.players = new Players(this.assets, () => this.things.make('chair'), this.table.glasses)
         this.scene.add(this.players.group)
       }],
       ['Letting the audience in', () => {

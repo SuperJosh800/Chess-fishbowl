@@ -1,6 +1,6 @@
 // Fetches the models and textures of the room from public/room/, with progress by the byte.
 
-import { BufferAttribute, BufferGeometry, Mesh, NoColorSpace, RepeatWrapping, SRGBColorSpace, Texture } from 'three'
+import { BufferAttribute, BufferGeometry, InterleavedBufferAttribute, Mesh, NoColorSpace, RepeatWrapping, SRGBColorSpace, Texture } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import files from './files.json'
@@ -8,13 +8,35 @@ import files from './files.json'
 export type FileName = keyof typeof files
 
 /** Colour pictures; everything else holds plain numbers. */
-const PICTURES = new Set<string>(['end-box.webp', 'end-ebony.webp', 'maple.webp', 'walnut.webp', 'mahogany.webp'])
+const PICTURES = new Set<string>(['end-box.webp', 'end-ebony.webp', 'maple.webp', 'walnut.webp', 'mahogany.webp', 'ding-skin.webp', 'gukesh-skin.webp', 'arbiter1-skin.webp', 'arbiter2-skin.webp'])
 /** Pictures that cover a whole surface once. */
 const ONCE = /^light-/
+
+export type PersonName = 'ding' | 'gukesh' | 'arbiter1' | 'arbiter2'
+const PEOPLE = new Set<string>(['ding.glb', 'gukesh.glb', 'arbiter1.glb', 'arbiter2.glb'])
+type V3 = [number, number, number]
+type Q = [number, number, number, number]
+
+/** What scripts/room-assets/people measured on a body: joints from the hips in the pose it was built in, and its hands. */
+export type Measures = {
+  bones: { name: string; parent: number; at: V3 }[]
+  /** Radius of an eyeball. */
+  eye: number
+  /** How far the elbow is bent, in radians, in the poses the sleeves were draped in. */
+  bend: { seated: number; folded: number; reaching: number }
+  hands: {
+    canon: Record<'L' | 'R', Q>
+    shapes: Record<string, Q[]>
+    grips: Record<string, { at: V3; openAt: V3; closed: Q[]; open: Q[] }>
+    poses: Record<string, { wrist: V3; turn: Q; shape: Q[] }>
+  }
+}
+export type Person = { figure: Measures; meshes: Map<string, BufferGeometry> }
 
 export class Assets {
   private readonly textures = new Map<string, Texture>()
   private readonly models = new Map<string, Map<string, BufferGeometry>>()
+  private readonly people = new Map<string, Person>()
   private readonly stop = new AbortController()
 
   /** Loads everything. Throws if any file is missing or broken. */
@@ -35,7 +57,8 @@ export class Assets {
           if (!this.stop.signal.aborted) progress(Math.min(1, got / total))
         }
         const blob = new Blob(parts)
-        if (name.endsWith('.glb')) this.models.set(name, await readModel(await blob.arrayBuffer()))
+        if (PEOPLE.has(name)) this.people.set(name, await readPerson(await blob.arrayBuffer()))
+        else if (name.endsWith('.glb')) this.models.set(name, await readModel(await blob.arrayBuffer()))
         else this.textures.set(name, await readPicture(blob, name))
         // Closed while it was being unpacked: `dispose` has already been round.
         if (this.stop.signal.aborted) this.dispose()
@@ -62,6 +85,10 @@ export class Assets {
     return !!this.models.get(file)?.has(name)
   }
 
+  person(name: PersonName) {
+    return this.people.get(`${name}.glb`)!
+  }
+
   dispose() {
     this.stop.abort()
     this.textures.forEach((t) => {
@@ -69,6 +96,7 @@ export class Assets {
       ;(t.image as ImageBitmap | null)?.close?.()
     })
     this.models.forEach((m) => m.forEach((g) => g.dispose()))
+    this.people.forEach((p) => p.meshes.forEach((g) => g.dispose()))
   }
 }
 
@@ -109,4 +137,40 @@ async function readModel(data: ArrayBuffer) {
     out.set(o.name, g)
   })
   return out
+}
+
+/** People keep their packed numbers: the graphics card unpacks them, and the levels of a mesh share one set of points. */
+async function readPerson(data: ArrayBuffer): Promise<Person> {
+  const loader = new GLTFLoader()
+  loader.setMeshoptDecoder(MeshoptDecoder)
+  const { scene } = await loader.parseAsync(data, '')
+  const meshes = new Map<string, BufferGeometry>()
+  const wide = new Map<BufferAttribute | InterleavedBufferAttribute, BufferAttribute>()
+  scene.traverse((o) => {
+    if (!(o instanceof Mesh)) return
+    const g = o.geometry as BufferGeometry
+    if (g.attributes.color) {
+      g.setAttribute('shade', g.attributes.color)
+      g.deleteAttribute('color')
+    }
+    if (g.attributes.tangent) {
+      g.setAttribute('strand', g.attributes.tangent)
+      g.deleteAttribute('tangent')
+    }
+    // Normals can turn by up to two, so they are stored halved.
+    if (g.morphAttributes.normal)
+      g.morphAttributes.normal = g.morphAttributes.normal.map((a) => {
+        let out = wide.get(a)
+        if (!out) {
+          const values = new Float32Array(a.count * 3)
+          for (let i = 0; i < a.count; i++) for (let c = 0; c < 3; c++) values[i * 3 + c] = a.getComponent(i, c) * 2
+          wide.set(a, (out = new BufferAttribute(values, 3)))
+        }
+        return out
+      })
+    // three names the shapes of a new mesh after these.
+    for (const [name, i] of Object.entries(o.morphTargetDictionary ?? {})) g.morphAttributes.position![i].name = name
+    meshes.set(o.name, g)
+  })
+  return { figure: scene.userData.figure as Measures, meshes }
 }

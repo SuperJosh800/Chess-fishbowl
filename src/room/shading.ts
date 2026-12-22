@@ -57,7 +57,13 @@ export type Patch = {
   /** Declarations for the vertex shader, and code that runs with `transformed` and `vPlace` ready. */
   vertexHead?: string
   vertex?: string
+  /** Moves `transformed` before the bones do. */
+  early?: string
   head?: string
+  /** What to do with transparency instead of three's own test. */
+  cover?: string
+  /** How light from the lamp is taken up; edits `soft` (diffuse light, per colour) and may add to `reflectedLight.directSpecular`. */
+  direct?: string
   /** Works on `diffuseColor`; may set `rough` (added), `coatRough` (added), `open` (0..1 occlusion). */
   color?: string
   /** Works on `normal`, in view space. */
@@ -99,6 +105,7 @@ export function patched(parameters: MeshPhysicalMaterialParameters, patch: Patch
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, patch.uniforms, shared)
     shader.vertexShader = swap(shader.vertexShader, {
+      ...(patch.early ? { '#include <skinning_vertex>': `${patch.early}\n#include <skinning_vertex>` } : {}),
       '#include <common>': `#include <common>\nvarying vec3 vAt; varying vec3 vPlace;\n${patch.vertexHead ?? ''}`,
       '#include <project_vertex>': `#include <project_vertex>
         {
@@ -132,6 +139,16 @@ export function patched(parameters: MeshPhysicalMaterialParameters, patch: Patch
           ${patch.probing ?? ''}
           #endif`
         : '#include <envmap_physical_pars_fragment>',
+      ...(patch.cover ? { '#include <alphatest_fragment>': patch.cover } : {}),
+      ...(patch.direct
+        ? {
+            '#include <lights_physical_pars_fragment>': swap(ShaderChunk.lights_physical_pars_fragment, {
+              'reflectedLight.directDiffuse += irradiance * diffuseBRDF * ( 1.0 - F );': `vec3 soft = irradiance;
+                ${patch.direct}
+                reflectedLight.directDiffuse += soft * diffuseBRDF * ( 1.0 - F );`,
+            }),
+          }
+        : {}),
       '#include <color_fragment>': `#include <color_fragment>\nfloat rough = 0.0; float coatRough = 0.0; float open = 1.0;\n${patch.color ?? ''}`,
       '#include <roughnessmap_fragment>': '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + rough, 0.05, 1.0);',
       '#include <normal_fragment_maps>': `#include <normal_fragment_maps>\n${patch.normal ?? ''}\n${lean('normal')}`,

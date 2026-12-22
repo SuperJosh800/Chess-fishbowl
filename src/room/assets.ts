@@ -20,6 +20,8 @@ type Q = [number, number, number, number]
 /** What scripts/room-assets/people measured on a body: joints from the hips in the pose it was built in, and its hands. */
 export type Measures = {
   bones: { name: string; parent: number; at: V3 }[]
+  /** Ends of the fingers, thumb first: L0 to R4. */
+  tips: Record<string, V3>
   /** Radius of an eyeball. */
   eye: number
   /** How far the elbow is bent, in radians, in the poses the sleeves were draped in. */

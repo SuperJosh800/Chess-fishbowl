@@ -1,6 +1,6 @@
 // Samples the players' poses in the running app, for check.py: every mood, the changes between them, and every
 // move of the game as it is played out by hand.
-// node sample.cjs URL OUT.json [every]     (needs playwright and `npx vite` running)
+// node sample.cjs URL OUT.json [every]     (needs playwright and `npx vite` running; every 0 skips the moves)
 
 const { chromium } = require('playwright')
 const { writeFileSync } = require('node:fs')
@@ -37,13 +37,19 @@ const [url, out, every = '1'] = process.argv.slice(2)
     }
     const { players, playback, show } = r
     const samples = []
+    const pieces = Object.fromEntries(
+      Object.entries(r.set.sets.middle).map(([type, { mesh }]) => {
+        const g = mesh.geometry
+        return [type, { points: round(g.attributes.position.array), index: Array.from(g.index.array) }]
+      }),
+    )
     const actors = { w: players.white, b: players.black }
     const take = (what) => {
       const cue = playback.hand
       samples.push({
         what,
         cue: cue && { side: cue.side, point: round([cue.point.x, cue.point.y, cue.point.z]), weight: cue.weight, closed: cue.closed, piece: cue.piece, held: cue.held },
-        pieces: playback.poses.map((p) => round([p.x, p.y, p.z, p.scale])),
+        pieces: playback.poses.map((p) => round([p.x, p.y, p.z, p.scale, p.yaw, p.tilt])),
         people: Object.fromEntries(
           Object.entries(actors).map(([k, a]) => {
             const mesh = a.figure.meshes.find((m) => m.morphTargetDictionary && 'foldL' in m.morphTargetDictionary)
@@ -51,7 +57,7 @@ const [url, out, every = '1'] = process.argv.slice(2)
             return [k, { bones: a.figure.order.map((b) => round(b.matrixWorld.elements)), folds: Object.fromEntries(Object.keys(d).map((n) => [n, mesh.morphTargetInfluences[d[n]]])), seat: round([a.seat.position.x, a.seat.position.y, a.seat.position.z]), miss: a.miss }]
           }),
         ),
-        glasses: Object.fromEntries(['w', 'b'].map((k) => [k, round(r.table.glasses[k].position.toArray())])),
+        glass: Object.fromEntries(['w', 'b'].map((k) => [k, round(r.table.glasses[k].position.toArray())])),
       })
     }
     const still = (n) => {
@@ -87,11 +93,21 @@ const [url, out, every = '1'] = process.argv.slice(2)
       players.mood(moods[i], 0)
       for (let t = 1; t <= 30; t++) {
         players.update(t / 30, 1 / 30, null, true)
-        if (t % 5 === 0 && t < 30) take(`from ${moods[i - 1]} to ${moods[i]} ${t}`)
+        if (t % 3 === 0 && t < 30) take(`from ${moods[i - 1]} to ${moods[i]} ${t}`)
+      }
+    }
+    for (let ply = 5; ply <= 40; ply += 5) {
+      players.mood(null, ply - 5)
+      players.settle()
+      r.advance(0)
+      players.mood(null, ply)
+      for (let t = 1; t < 30; t++) {
+        players.update(t / 30, 1 / 30, null, true)
+        if (t % 3 === 0) take(`from idle ${ply - 5} to ${ply} ${t}`)
       }
     }
     // Every move, played by hand.
-    for (let ply = 1; ply <= 116; ply += every) {
+    for (let ply = 1; every && ply <= 116; ply += every) {
       show.jump(ply - 1, true)
       players.settle()
       r.advance(0)
@@ -102,7 +118,8 @@ const [url, out, every = '1'] = process.argv.slice(2)
         if (t % 9 === 0 || (playback.hand && playback.hand.closed === 1 && t % 4 === 0)) take(`ply ${ply} at ${(t / 60).toFixed(2)}`)
       }
     }
-    return { statics, samples, names: players.white.figure.order.map((b) => b.name) }
+    for (const s of samples) s.glass = samples[0].glass
+    return { statics, samples, pieces, names: players.white.figure.order.map((b) => b.name) }
   }, Number(every))
   writeFileSync(out, JSON.stringify(data))
   console.log(data.samples.length, 'samples')

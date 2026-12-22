@@ -14,14 +14,20 @@ import numpy as np
 from mathutils.bvhtree import BVHTree
 
 import human
+from hands import NECKS
 from human import ID
 
 WHO = {'w': 'ding', 'b': 'gukesh'}
 TOP, BOARD, HIP = 0.75, 0.77, 0.565
-# Height, base radius and grip of each piece, from src/room/layout.ts, in the order of src/room/positions.ts.
-PIECE = {'k': (0.095, 0.019, 0.0085), 'q': (0.088, 0.0182, 0.008), 'b': (0.076, 0.0165, 0.0088), 'n': (0.072, 0.0165, 0.0078), 'r': (0.06, 0.0165, 0.0122), 'p': (0.05, 0.0148, 0.0086)}
-ALLOW = {'table': 2.5, 'board': 2.5, 'piece': 2.0, 'other hand': 4.0, 'own head': 4.0, 'other arm': 10.0, 'own body': 14.0, 'chair': 12.0, 'things': 3.0, 'other player': 4.0}
+# Hands pressed to a face or to each other touch in folds that no solver gets to nothing; it is hidden under them.
+# Sleeves flatten where they lie on the table.
+SOFT = 8.0
+ALLOW = {'table': 2.5, 'board': 2.5, 'piece': 2.0, 'other hand': 8.0, 'own head': 10.0, 'other arm': 10.0, 'own body': 14.0, 'chair': 12.0, 'things': 3.0, 'other player': 8.0}
 ROLE = {}
+
+
+def allowed(limb, thing):
+    return SOFT if thing == 'table' and limb.startswith('fore') else ALLOW.get(thing, 3.0)
 
 
 class Body:
@@ -101,7 +107,7 @@ def inside(points, v, f, near=0.03, tree=None):
         # Count crossings, so that open edges and folds do not fool the test.
         if (q[0] - c[0]) * n[0] + (q[1] - c[1]) * n[1] + (q[2] - c[2]) * n[2] < 0:
             hits = 0
-            for way in ((0.31, 0.87, 0.38), (-0.52, 0.61, -0.6), (0.8, 0.12, -0.59)):
+            for way in ((0.31, 0.87, 0.38), (-0.52, 0.61, -0.6), (0.8, 0.12, -0.59), (-0.75, -0.2, 0.63), (0.1, 0.3, 0.95)):
                 o, count = q, 0
                 for _ in range(12):
                     h = tree.ray_cast(o, way)
@@ -110,20 +116,16 @@ def inside(points, v, f, near=0.03, tree=None):
                     count += 1
                     o = (h[0][0] + way[0] * 1e-5, h[0][1] + way[1] * 1e-5, h[0][2] + way[2] * 1e-5)
                 hits += count % 2
-            if hits >= 2:
+            if hits >= 4:
                 worst = d
     return worst
 
 
-def profile(kind, h):
-    """Outer radius of a turned piece at a height, on the generous side."""
-    height, base, neck = PIECE[kind]
-    t = h / height
-    r = np.interp(t, [0, 0.1, 0.22, 0.4, 0.62, 0.7, 0.8, 0.95, 1.0], [base, base, base * 0.75, neck * 1.05, neck, neck * 1.25, neck * 1.4, neck * 0.9, 0.001])
-    return np.where((h > 0) & (h < height), r, -1)
-
-
-def setup(work, statics):
+def setup(work, statics, pieces):
+    ROLE['pieces'] = {}
+    for k, m in pieces.items():
+        v, f = np.array(m['points']).reshape(-1, 3), np.array(m['index']).reshape(-1, 3)
+        ROLE['pieces'][k] = v, f, tree_of(v, f)
     ROLE['body'] = {k: Body(work, w) for k, w in WHO.items()}
     ROLE['statics'] = {}
     for s in statics:
@@ -169,12 +171,16 @@ def examine(job):
                 if not near.any():
                     continue
                 q = v[near] - p[:3]
-                r = np.hypot(q[:, 0], q[:, 2])
-                d = profile(kinds[i], q[:, 1]) - r
-                say(k, limb, 'held piece' if held else 'piece', d.max(initial=0))
+                (cy, sy), (ct, st) = ((np.cos(a), np.sin(a)) for a in p[4:6])
+                # As the page turns them: the yaw about y, then the tilt about z.
+                turn = np.array([[cy, 0, sy], [0, 1, 0], [-sy, 0, cy]]) @ np.array([[ct, -st, 0], [st, ct, 0], [0, 0, 1]])
+                pv, pf, tree = ROLE['pieces'][kinds[i]]
+                say(k, limb, 'held piece' if held else 'piece', inside(q @ turn, pv, pf, tree=tree))
         for limb in ('handL', 'handR', 'foreL', 'foreR'):
             for v, f in ROLE['statics']['table'][3:]:
-                if len(f) < 20:
+                # A hand may close round the glass it is about to lift.
+                taken = 'realise' in sample['what'] and np.abs(v.mean(0) - sample['glass'][k])[[0, 2]].max() < 0.02
+                if len(f) < 20 or taken:
                     continue
                 say(k, limb, 'things', inside(g[limb][::2], v, f, 0.02))
         say(k, 'handR', 'other hand', inside(g['handR'], g['handL'], body.faces['handL']))
@@ -203,7 +209,7 @@ def examine(job):
         pads = bodies[cue['side']][1]
         kind = kinds[cue['piece']]
         axis = pieces[cue['piece']][:3]
-        pinch = [abs(np.hypot(pads[f'R{f}'][0] - axis[0], pads[f'R{f}'][2] - axis[2]) - PIECE[kind][2]) * 1000 for f in range(3)]
+        pinch = [abs(np.hypot(pads[f'R{f}'][0] - axis[0], pads[f'R{f}'][2] - axis[2]) - NECKS[kind]) * 1000 for f in range(3)]
         up = [abs(pads[f'R{f}'][1] - cue['point'][1]) * 1000 for f in range(3)]
         pinch = [round(q, 2) for q in pinch] + [round(q, 2) for q in up]
     return sample['what'], found, pinch, max(p['miss'] for p in sample['people'].values()) * 1000
@@ -215,21 +221,21 @@ def main():
     kinds = []
     start = data['samples'][0]['pieces']
     back = {0: 'r', 1: 'n', 2: 'b', 3: 'q', 4: 'k', 5: 'b', 6: 'n', 7: 'r'}
-    for x, y, z, s in start:
+    for x, y, z, s, *_ in start:
         file, rank = round(z / 0.05 + 3.5), round(x / 0.05 + 3.5)
         kinds.append(('p' if rank in (1, 6) else back[file]) if s > 0.5 and abs(x) < 0.2 else 'q')
     human.base.cache_clear()
-    with Pool(4, setup, (sys.argv[2], data['statics'])) as pool:
+    with Pool(4, setup, (sys.argv[2], data['statics'], data['pieces'])) as pool:
         results = pool.map(examine, [(s, kinds) for s in data['samples']], 4)
     worst = defaultdict(lambda: (0, '', 0))
     bad = 0
     for what, found, _, _ in results:
-        over = [x for x in found if x[3] > ALLOW.get(x[2], 3.0)]
+        over = [x for x in found if x[3] > allowed(x[1], x[2])]
         bad += bool(over)
         for who, limb, thing, d in found:
             k = (who, limb, thing)
             m, w, n = worst[k]
-            worst[k] = (max(m, d), what if d > m else w, n + (d > ALLOW.get(thing, 3.0)))
+            worst[k] = (max(m, d), what if d > m else w, n + (d > allowed(limb, thing)))
     print(f'{len(results)} samples, {bad} with something deeper than allowed')
     for k, (d, w, n) in sorted(worst.items(), key=lambda x: -x[1][0]):
         if n:

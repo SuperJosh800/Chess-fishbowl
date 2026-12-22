@@ -81,6 +81,8 @@ export class Figure {
   /** Bones in the order the meshes number them. */
   readonly order: Bone[]
   private readonly rest: Record<string, Vector3> = {}
+  /** Knuckles, finger joints and tips of a right hand laid flat, in hand space: four to a finger, thumb first. */
+  private readonly digits: Vector3[]
   private readonly canon: Record<Side, Quaternion>
   private readonly bend: Measures['bend']
   private readonly skeleton: Skeleton
@@ -119,6 +121,11 @@ export class Figure {
       Object.entries(figure.hands.poses).map(([k, p]) => [k, { wrist: new Vector3(...p.wrist), turn: new Quaternion(...p.turn), shape: turns(p.shape) }]),
     ) as Record<TouchName, Touch>
 
+    const flat = this.canon.R.clone().invert()
+    this.digits = [0, 1, 2, 3, 4].flatMap((f) =>
+      [this.rest[`fR${f}0`], this.rest[`fR${f}1`], this.rest[`fR${f}2`], new Vector3(...figure.tips[`R${f}`])].map((p) => p.clone().sub(this.rest.handR).applyQuaternion(flat)),
+    )
+
     const m = (this.materials = personMaterials(assets, look, figure))
     const finest = (name: string, level: number): BufferGeometry => {
       for (let i = level; i >= 0; i--) {
@@ -152,6 +159,26 @@ export class Figure {
     return side === 'R' ? { wrist: w.clone(), turn: q.clone(), shape } : { wrist: new Vector3(-w.x, w.y, w.z), turn: new Quaternion(q.x, -q.y, -q.z, q.w), shape }
   }
 
+  /** Where the knuckles, joints and tips of a hand are, given where its wrist is. */
+  fingers(side: Side, wrist: Vector3, turn: Quaternion, shape: HandShape) {
+    const out: Vector3[] = []
+    for (let f = 0; f < 5; f++) {
+      const at = this.digits[f * 4].clone()
+      const way = new Quaternion()
+      out.push(at.clone())
+      for (let i = 0; i < 3; i++) {
+        way.multiply(shape[f * 3 + i])
+        at.add(this.digits[f * 4 + i + 1].clone().sub(this.digits[f * 4 + i]).applyQuaternion(way))
+        out.push(at.clone())
+      }
+    }
+    for (const p of out) {
+      if (side === 'L') p.x = -p.x
+      p.applyQuaternion(turn).add(wrist)
+    }
+    return out
+  }
+
   /** A point given in hand space, in the room. */
   handPoint(side: Side, at: Vector3) {
     return at.clone().applyQuaternion(this.canon[side]).applyMatrix4(this.bones[`hand${side}`].matrixWorld)
@@ -171,17 +198,17 @@ export class Figure {
   /** Sets the spine. `u` 0..1 adds the stretch needed to reach across the table with the right arm. */
   private spine(st: Stance, u: number) {
     const b = this.bones
-    const lean = st.lean + (Math.max(0.74, st.lean) - st.lean) * u
-    const twist = st.twist + 0.34 * u
+    const lean = st.lean + (Math.max(0.94, st.lean) - st.lean) * u
+    const twist = st.twist + 0.38 * u
     // A long reach lifts the player off the chair, as it does in life.
     b.hips.rotation.set(lean * 0.3 - 0.12, twist * 0.1, -st.roll * 0.2, 'YXZ')
     const joints = new Vector3().addVectors(this.rest.thighL, this.rest.thighR).multiplyScalar(0.5).sub(this.rest.hips)
-    b.hips.position.set(0, st.rise + smooth((u - 0.25) / 0.75) * 0.13, st.forward + u * 0.12).sub(joints.applyQuaternion(b.hips.quaternion))
+    b.hips.position.set(0, st.rise + smooth(u / 0.85) * 0.17, st.forward + u * 0.045).sub(joints.applyQuaternion(b.hips.quaternion))
     b.spine.rotation.set(lean * 0.4 + 0.12, twist * 0.45, -st.roll * 0.4, 'YXZ')
     b.chest.rotation.set(lean * 0.3 - st.breath * 0.01, twist * 0.45, -st.roll * 0.4, 'YXZ')
     b.clavL.rotation.set(0, 0, st.breath * 0.012)
     // The reaching shoulder slides forward.
-    b.clavR.rotation.set(0, u * 0.36, -st.breath * 0.012 - u * 0.05)
+    b.clavR.rotation.set(0, u * 0.4, -st.breath * 0.012 - u * 0.05)
   }
 
   private length(from: string, to: string) {
@@ -218,7 +245,8 @@ export class Figure {
     const chest = b.chest.getWorldQuaternion(new Quaternion()).premultiply(level)
     const bent = new Vector3(0, 0, 1).applyQuaternion(chest)
     const to = gaze.clone().sub(this.eyePoint).applyQuaternion(level)
-    const yaw = clamp(Math.atan2(to.x, to.z) - Math.atan2(bent.x, bent.z), -1.2, 1.2)
+    // Something straight below has no left or right.
+    const yaw = clamp(Math.atan2(to.x, Math.max(to.z, 0.02)) * smooth(Math.hypot(to.x, to.z) / 0.15) - Math.atan2(bent.x, bent.z), -1.2, 1.2)
     const pitch = clamp(Math.atan2(-to.y, Math.hypot(to.x, to.z)), -0.9, 1.25)
     const turnY = yaw * st.follow * 0.85
     // The eyes do a good part of looking down, so that nobody sits with their nose on the board.
@@ -316,9 +344,17 @@ export class Figure {
     const bulge = Math.sqrt(Math.max(0, a * a - along * along))
     if (floor !== undefined) {
       // Swing the elbow outwards until it rests on the table instead of passing through it.
-      const swing = new Quaternion().setFromAxisAngle(axis, outward * 0.03)
       const height = start.y + axis.y * along
-      for (let i = 0; i < 84 && height + out.y * bulge < floor; i++) out.applyQuaternion(swing)
+      const side = new Vector3().crossVectors(axis, out)
+      const most = Math.hypot(out.y, side.y)
+      const need = clamp((floor - height) / (bulge * most || 1), -1, 1)
+      if (out.y * bulge + height < floor) {
+        const top = Math.atan2(side.y, out.y)
+        const off = Math.acos(need)
+        // Of the two ways up, the one met first when swinging outwards.
+        const turn = Math.min(...[top - off, top + off].map((x) => (outward * x + 4 * Math.PI) % (2 * Math.PI)))
+        out.applyQuaternion(new Quaternion().setFromAxisAngle(axis, outward * turn))
+      }
     }
     const elbow = start.clone().addScaledVector(axis, along).addScaledVector(out, bulge)
     const tip = start.clone().addScaledVector(axis, d)

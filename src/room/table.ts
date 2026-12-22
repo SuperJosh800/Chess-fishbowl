@@ -20,7 +20,7 @@ import { standing, type Things } from './things'
 import { boardMaterial, ROOMY } from './wood'
 
 /** Where Gukesh's glass stands when nobody is holding it: x, z. */
-export const GLASS_AT = { w: [-0.29, -0.345], b: [0.29, 0.345] } as const
+export const GLASS_AT = { w: [-0.225, -0.425], b: [0.225, 0.425] } as const
 
 const paper = '#f7f3e8'
 
@@ -57,7 +57,7 @@ export class Table {
     }
 
     // Water: a bottle and a glass each.
-    const bottles = [[-0.345, -0.43, 0.7], [0.345, 0.43, 2.6]]
+    const bottles = [[-0.262, -0.525, 0.7], [0.262, 0.525, 2.6]]
     for (const [x, z, turn] of bottles) this.place(things.make('bottle'), x, top, z).rotation.y = turn
     this.glasses = { w: this.place(things.make('tumbler'), GLASS_AT.w[0], top + 0.0004, GLASS_AT.w[1]), b: this.place(things.make('tumbler'), GLASS_AT.b[0], top + 0.0004, GLASS_AT.b[1]) }
     // Where the table top gathers shade: see things.ts.

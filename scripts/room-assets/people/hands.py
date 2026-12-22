@@ -13,7 +13,16 @@ from human import BODY, ID
 from pose import frame, unit
 
 # Grip sizes: the neck of each piece, from src/room/layout.ts.
-NECKS = {'k': 0.0085, 'q': 0.008, 'b': 0.0088, 'n': 0.0078, 'r': 0.0122, 'p': 0.0086}
+NECKS = {'k': 0.0092, 'q': 0.0082, 'b': 0.0093, 'n': 0.0098, 'r': 0.0125, 'p': 0.0094}
+# Radius in millimetres of each piece as modelled in set.py, every 3 mm up from its foot, and how high fingers take it.
+OUTLINE = {
+    'k': (69, [18.5, 19.0, 18.8, 18.0, 15.0, 10.9, 9.0, 7.7, 6.8, 6.2, 5.8, 5.5, 5.3, 5.1, 5.1, 5.3, 5.6, 11.1, 10.1, 6.4, 7.0, 7.6, 8.4, 9.2, 10.1, 11.1, 11.0, 8.2, 3.3, 5.0, 5.1, 5.0, 2.6]),
+    'q': (66, [17.7, 18.2, 18.0, 17.2, 14.2, 10.2, 8.3, 7.1, 6.2, 5.6, 5.2, 5.0, 4.9, 4.8, 4.9, 5.2, 10.4, 10.2, 5.9, 6.2, 6.7, 7.3, 8.1, 9.0, 10.1, 11.2, 11.7, 5.5, 3.5, 3.4]),
+    'r': (50, [16.0, 16.5, 16.3, 15.5, 12.6, 9.9, 9.0, 8.4, 8.0, 7.6, 7.2, 7.1, 7.2, 7.5, 9.0, 11.6, 11.3, 12.4, 12.5, 12.5, 12.4]),
+    'b': (57, [16.0, 16.5, 16.3, 15.5, 12.6, 8.8, 7.1, 6.0, 5.3, 4.8, 4.5, 4.3, 4.3, 4.7, 9.3, 8.5, 8.2, 9.1, 9.3, 9.3, 8.7, 7.7, 6.1, 4.1, 3.4, 3.2]),
+    'n': (53, [12.8, 16.5, 15.5, 12.6, 11.9, 11.2, 11.3, 11.6, 11.1, 10.5, 10.5, 10.1, 10.6, 11.7, 10.9, 11.2, 10.3, 10.1, 9.4, 8.6, 7.5, 5.6, 4.4, 4.4, 4.5]),
+    'p': (41, [14.3, 14.8, 14.6, 13.8, 10.9, 7.3, 5.8, 4.8, 4.1, 4.0, 5.3, 8.6, 8.4, 9.3, 9.4, 9.1, 7.7, 3.4]),
+}
 # How the hand is held while picking something up: see reachTurn in src/room/players.ts.
 UP = unit([0, 0.72, -0.70])  # the way up, felt from inside the hand
 AHEAD = unit([0, 0.70, 0.72])
@@ -114,9 +123,18 @@ def angles(fingers, thumb):
     return np.concatenate([np.ravel(fingers), thumb]).astype(float)
 
 
-def grip(hand, radius, room=0.0, start=None):
+def grip(hand, kind, room=0.0, start=None):
     """Thumb against index and middle finger, round an upright neck. Returns the joints and where the neck is."""
-    reach = radius + room
+    reach = NECKS[kind] + room
+    held, outline = OUTLINE[kind]
+    heights, radii = (np.arange(len(outline)) * 3.0 - held) / 1000, np.array(outline) / 1000
+    some = np.arange(0, len(hand.v), 2)
+
+    def deep(x):
+        d = hand.skin(x[:21])[some] - x[21:24]
+        up = d @ UP
+        out = np.linalg.norm(d - np.outer(up, UP), axis=1)
+        return np.maximum(np.interp(up, heights, radii, -1, -1) + room * 0.5 - out - 0.0006, 0)
 
     def wish(x):
         at, face = hand.pads(x[:21])
@@ -143,7 +161,7 @@ def grip(hand, radius, room=0.0, start=None):
     hi = np.concatenate([np.tile([1.5, 0.3, 1.7, 1.0], 4), [1.4, 1.4, 1.4, 0.9, 1.1], c0 + 0.05, [1.3]])
     weight = np.concatenate([np.full(21, 0.0011), np.zeros(4)])
     weight[8:16] *= 3
-    got = least_squares(lambda x: np.concatenate([wish(x), weight * (x - x0), [0.002 * (x[4 * f + 3] - 0.5 * x[4 * f + 2]) for f in range(2)]]), np.clip(x0, lo + 1e-3, hi - 1e-3), bounds=(lo, hi), x_scale=np.r_[np.full(21, 0.3), np.full(3, 0.02), 0.3], max_nfev=400).x
+    got = least_squares(lambda x: np.concatenate([wish(x), 0.8 * deep(x), weight * (x - x0), [0.002 * (x[4 * f + 3] - 0.5 * x[4 * f + 2]) for f in range(2)]]), np.clip(x0, lo + 1e-3, hi - 1e-3), bounds=(lo, hi), x_scale=np.r_[np.full(21, 0.3), np.full(3, 0.02), 0.3], max_nfev=400).x
     at, _ = hand.pads(got[:21])
     d = at[:3] - got[21:24]
     d = d - np.outer(d @ UP, UP)
@@ -169,6 +187,9 @@ def lying(hand, height, pitch, bend=1.0, tips=0.0005):
     return hand.solve(wish, x0, 0.004)
 
 
+SHAKE = angles([[0.25, -0.05, 0.35, 0.2], [0.42, 0, 0.5, 0.3], [0.65, 0.06, 0.65, 0.35], [0.7, 0.12, 0.65, 0.35]], [0.15, -0.1, 0.15, 0.2, 0.3])
+
+
 def shapes(v, rig, pads):
     """Every hand shape the room uses, as fifteen turns (x, y, z, w) in hand space for a right hand."""
     h = Hand(v, rig, pads)
@@ -192,14 +213,14 @@ def shapes(v, rig, pads):
         out[name] = h.solve(over, x0, 0.004, stiff)
     out['cup'] = angles([[0.5, -0.05, 0.5, 0.3], [0.52, 0, 0.55, 0.3], [0.56, 0.07, 0.56, 0.3], [0.6, 0.14, 0.55, 0.3]], [0.1, -0.05, 0.15, 0.1, 0.2])
     out['wave'] = angles([[-0.05, 0.12, 0.05, 0.02], [-0.08, 0.02, 0.05, 0.02], [-0.06, -0.09, 0.06, 0.02], [0.0, -0.2, 0.08, 0.02]], [0.0, 0.35, -0.1, -0.1, -0.1])
-    out['shake'] = angles([[0.25, -0.05, 0.35, 0.2], [0.42, 0, 0.5, 0.3], [0.65, 0.06, 0.65, 0.35], [0.7, 0.12, 0.65, 0.35]], [0.15, -0.1, 0.15, 0.2, 0.3])
+    out['shake'] = SHAKE
     # Round a tumbler, 33 mm in radius, its axis along x.
     out['hold'] = around(h, 0.035)
     grips, last = {}, None
-    for name, r in sorted(NECKS.items(), key=lambda k: k[1]):
-        x, c, miss = grip(h, r, 0, last)
+    for name, _ in sorted(NECKS.items(), key=lambda k: k[1]):
+        x, c, miss = grip(h, name, 0, last)
         last = (x, c)
-        wide, c2, _ = grip(h, r, 0.013, last)
+        wide, c2, _ = grip(h, name, 0.013, last)
         # The open hand waits round the same spot.
         grips[name] = {'closed': x, 'at': c, 'open': wide, 'openAt': c2}
         report[name] = miss
@@ -256,7 +277,7 @@ class Touch:
         hi = np.concatenate([np.tile([1.5, 0.3, 1.75, 1.1], 4), [1.3, 1.3, 1.3, 1.0, 1.2], np.asarray(wrist) + 0.09, np.full(3, 0.9)])
         comfort = np.concatenate([np.full(21, 0.0012), np.full(3, 0.02 * firm), np.full(3, 0.004 * firm)]) * loose
 
-        def miss(z):
+        def miss(z, want, clear):
             r, p = self.h.bones(z[:21])
             spot = lambda bone, local: self.place(z, p[bone] + r[bone] @ (local - (self.h.joint.reshape(-1, 3)[bone - 1] if bone else 0)))
             pads, _ = self.h.pads(z[:21])
@@ -265,9 +286,12 @@ class Touch:
             if self.table is not None:
                 deep = np.maximum(deep, self.table - skin[:, 1])
             follow = [0.0008 * (z[4 * f + 3] - 0.55 * z[4 * f + 2]) for f in range(4)]
-            return np.concatenate([np.ravel(goals(self.place(z, pads), spot)), 1.6 * np.maximum(deep - 0.0008, 0), comfort * (z - z0), follow])
+            return np.concatenate([want * np.ravel(goals(self.place(z, pads), spot)), clear * np.maximum(deep - 0.0008, 0), comfort * (z - z0), follow])
 
-        z = least_squares(miss, np.clip(z0, lo + 1e-3, hi - 1e-3), bounds=(lo, hi), x_scale=np.r_[np.full(21, 0.3), np.full(3, 0.02), np.full(3, 0.2)], max_nfev=rounds, diff_step=1e-4).x
+        z = z0
+        # First find the pose, then ease the skin out of whatever it still presses into.
+        for want, clear, n in ((1, 1.6, rounds), (0.5, 8, rounds // 2)):
+            z = least_squares(miss, np.clip(z, lo + 1e-3, hi - 1e-3), bounds=(lo, hi), x_scale=np.r_[np.full(21, 0.3), np.full(3, 0.02), np.full(3, 0.2)], max_nfev=n, diff_step=1e-4, args=(want, clear)).x
         skin = self.place(z, self.h.skin(z[:21]))
         return {'joints': z[:21], 'wrist': z[21:24], 'turn': self.turn(z), 'deep': self.depth(skin).max()}
 
@@ -278,33 +302,33 @@ def mirrored(solid_v, f):
     return Surface(solid_v * [-1, 1, 1], f[:, ::-1])
 
 
-def clasped(h, start):
-    """Right hand in right hand. Places are from the middle of the clasp, +z towards the other person."""
+def clasped(pair, starts):
+    """Two right hands in each other. Places are from the middle of the clasp, +z towards the other person."""
     from meshes import Surface
 
-    back = np.array([-1.0, 1, -1])
-    hand = {'joints': start, 'wrist': np.array([-0.026, 0.022, -0.090]), 'turn': np.column_stack([[0, 0.95, 0.31], [-1.0, 0, 0], [0, -0.31, 0.95]])}
+    round_ = np.array([-1.0, 1, -1])
+    first = lambda x: {'joints': x, 'wrist': np.array([-0.026, 0.022, -0.090]), 'turn': np.column_stack([[0, 0.95, 0.31], [-1.0, 0, 0], [0, -0.31, 0.95]])}
+    held = [first(x) for x in starts]
     # Where the fingers end up on the other hand, in that hand's own space: round its outer edge and onto its back.
     ends = np.array([[0.022, 0.03, 0.052], [-0.040, -0.004, 0.012], [-0.045, 0.008, 0.034], [-0.042, 0.018, 0.054], [-0.044, 0.016, 0.072]])
-    for i in range(5):
-        other = h.skin(hand['joints']) @ hand['turn'].T + hand['wrist']
-        solid = Surface(other * back, h.f)
-        t = Touch(h, solid)
-        want = solid.nearest((ends @ hand['turn'].T + hand['wrist']) * back)[0]
+    for i in range(4):
+        for me in (0, 1):
+            h, mine, theirs = pair[me], held[me], held[1 - me]
+            solid = Surface((pair[1 - me].skin(theirs['joints']) @ theirs['turn'].T + theirs['wrist']) * round_, pair[1 - me].f)
+            want = solid.nearest((ends @ theirs['turn'].T + theirs['wrist']) * round_)[0]
 
-        def grasp(pad, spot):
-            palm = np.array([spot(0, np.array([x, -0.016, 0.066])) for x in (0.012, -0.018)])
-            gap = solid.nearest(palm)[2]
-            return np.concatenate([gap * 0.8, np.ravel(pad - want) * 0.35])
+            def grasp(pad, spot):
+                palm = np.array([spot(0, np.array([x, -0.016, 0.066])) for x in (0.012, -0.018)])
+                gap = solid.nearest(palm)[2]
+                return np.concatenate([gap * 0.8, np.ravel(pad - want) * 0.35])
 
-        new = t.solve(hand['wrist'], hand['turn'][:, 2], -hand['turn'][:, 1], hand['joints'], grasp, 1.5, 40, 12.0)
-        k = 0.6 if i < 4 else 1.0
-        # The wrists must stay mirror images of each other: move both by what one of them found.
-        hand = {'joints': hand['joints'] * (1 - k) + new['joints'] * k, 'wrist': hand['wrist'] * (1 - k) + new['wrist'] * k, 'turn': new['turn'], 'deep': new['deep']}
-    return hand
+            new = Touch(h, solid).solve(mine['wrist'], mine['turn'][:, 2], -mine['turn'][:, 1], mine['joints'], grasp, 1.5, 30, 12.0)
+            k = 0.7 if i < 2 else 1.0
+            held[me] = {'joints': mine['joints'] * (1 - k) + new['joints'] * k, 'wrist': mine['wrist'] * (1 - k) + new['wrist'] * k, 'turn': new['turn'], 'deep': new['deep']}
+    return held
 
 
-def poses(h, shape, v, rig, top=0.185):
+def poses(h, shape, v, rig, other=None, top=0.185):
     """Hands that touch the face or each other. Places are from the head joint, or from the hips."""
     from meshes import Surface
 
@@ -360,8 +384,11 @@ def poses(h, shape, v, rig, top=0.185):
 
     out['cover'] = t.solve([-0.045, -0.115, 0.095], [-0.02, 0.98, -0.05], [0.12, -0.05, -0.98], shape['rest'], cover)
 
-    # A handshake: each hand is the other one turned half round. Solved against itself a few times.
-    out['shake'] = clasped(h, shape['shake'])
+    # A handshake, for the two who will shake hands: the same pair is solved for each of them.
+    if other:
+        mate, start, first = other
+        both = [(mate, start), (h, shape['shake'])] if first else [(h, shape['shake']), (mate, start)]
+        out['shake'] = clasped([a for a, _ in both], [b for _, b in both])[1 if first else 0]
 
     # Folded hands: the right lies on the table, the left over it. In the mirror world the left is a right hand.
     first = {'joints': shape['rest'], 'wrist': np.array([-0.118, top + 0.0405, 0.300])}
@@ -374,17 +401,17 @@ def poses(h, shape, v, rig, top=0.185):
     def over(pad, spot):
         palm = [spot(0, np.array([x, -0.014, z])) for x, z in ((0.012, 0.085), (-0.018, 0.075))]
         gap = solid.nearest(np.array([*palm, *pad[1:4]]))[2]
-        return np.concatenate([gap[:2] * 0.8, (gap[2:] - 0.0004) * 0.6, (pad[0] - [0.012, top + 0.03, 0.375]) * 0.25])
+        return np.concatenate([gap[:2] * 0.8, (gap[2:] - 0.0004) * 0.6, (pad[0] - [0.012, top + 0.03, 0.375]) * 0.25, np.minimum(spot(0, np.zeros(3)) - [0, top + 0.058, 0], 0)[1:2] * 2, (spot(0, np.zeros(3)) - [0, 0, 0.292])[2:] * 0.4])
 
     second = t.solve([-0.105, top + 0.078, 0.292], [0.95, -0.14, 0.24], [0.0, -1.0, 0.0], shape['rest'], over)
     out['under'], out['over'] = first, second
     return out
 
 
-def table(v, rig, pads):
+def table(v, rig, pads, other=None):
     """All of it, ready for the page."""
     h, out, grips, report = shapes(v, rig, pads)
-    held = poses(h, out, v, rig)
+    held = poses(h, out, v, rig, other)
     report['deepest'] = np.array([p['deep'] for p in held.values()])
     turn = {s: [round(float(q), 6) for q in Rotation.from_matrix(canon(rig, s)).as_quat()] for s in 'LR'}
     r5 = lambda a: [round(float(q), 5) for q in a]

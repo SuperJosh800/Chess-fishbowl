@@ -151,6 +151,18 @@ def pads(v, rig):
     return out
 
 
+def partner(who):
+    """The hand this player will shake, and whether it is solved first."""
+    pair = ('ding', 'gukesh')
+    if who not in pair:
+        return None
+    other = pair[1 - pair.index(who)]
+    v, _ = human.shaped(**CAST[other]['shape'])
+    rig = pose.Rig(*human.joints(v))
+    hand = hands.Hand(v, rig, pads(v, rig))
+    return hand, hands.SHAKE, other == pair[0]
+
+
 def main():
     who, work = sys.argv[1], sys.argv[2]
     size = int(sys.argv[3]) if len(sys.argv) > 3 else 2048
@@ -290,7 +302,7 @@ def main():
 
     pad = pads(v, rig)
     round_ = lambda a: [round(float(x), 6) for x in a]
-    held, missed = hands.table(v, rig, pad)
+    held, missed = hands.table(v, rig, pad, partner(who))
     say('worst gap between a finger and a piece, mm:', round(max(m[:2].max() for k, m in missed.items() if k != 'deepest') * 1000, 2), 'hands into faces, mm:', np.round(missed['deepest'] * 1000, 1))
 
     def bend(posed_, s):

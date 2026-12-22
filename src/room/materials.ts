@@ -1,5 +1,4 @@
-// Shared materials. Wood, cloth and carpet are worked out in the shader from the point's own position,
-// so the grain runs through the object and stays sharp from across the hall down to 5 mm away.
+// Materials for the people, whose cloth is worked out in the shader, and for the dark hall outside.
 
 import {
   Color,
@@ -9,7 +8,6 @@ import {
   UniformsUtils,
   Vector3,
   type MeshStandardMaterialParameters,
-  type Texture,
 } from 'three'
 
 const NOISE = /* glsl */ `
@@ -30,22 +28,6 @@ float noise3(vec3 p) {
 // How much of a pattern of this frequency can still be seen from here.
 float seen(vec3 p) { vec3 w = fwidth(p); return 1.0 - smoothstep(0.35, 1.1, max(w.x, max(w.y, w.z))); }
 
-// x: 0..1 blend from early to late wood, y: pores and fibres, for finish. p in metres, grain along y.
-vec2 woodGrain(vec3 p, float rings, float fibre) {
-  // The bend is stretched along the grain, so lines wander slowly instead of rippling.
-  vec3 l = vec3(p.x, p.y * 0.28, p.z) * 14.0;
-  vec3 bend = vec3(noise3(l), noise3(l + 17.0), noise3(l + 31.0)) - 0.5;
-  vec3 q = p + bend * vec3(0.022, 0.0, 0.022);
-  float r = length(q.xz) * rings + noise3(vec3(p.x, p.y * 0.3, p.z) * 60.0) * 0.55;
-  float w = fwidth(r);
-  float ring = fract(r);
-  ring = smoothstep(0.0, 0.75, ring) * (1.0 - smoothstep(0.82, 1.0, ring));
-  ring = mix(ring, 0.5, smoothstep(0.25, 0.8, w));
-  vec3 f1 = vec3(p.x, p.y * 0.045, p.z) * fibre;
-  vec3 f2 = f1 * 2.7 + 5.0;
-  float fine = mix(0.5, noise3(f1), seen(f1)) * 0.62 + mix(0.5, noise3(f2), seen(f2)) * 0.38;
-  return vec2(clamp(ring * 0.42 + fine * 0.72 - 0.08, 0.0, 1.0), fine);
-}
 `
 
 type Patch = {
@@ -82,28 +64,6 @@ function patched(parameters: MeshStandardMaterialParameters, patch: Patch) {
   return material
 }
 
-const uniform = (hex: number) => ({ value: new Color(hex) })
-
-export function woodMaterial(light: number, dark: number, options: { rings?: number; roughness?: number; upright?: boolean } = {}) {
-  const { rings = 60, roughness = 0.38, upright = false } = options
-  return patched(
-    { roughness, metalness: 0 },
-    {
-      key: `wood${upright}`,
-      head: 'uniform vec3 woodA; uniform vec3 woodB; uniform float rings;',
-      uniforms: { woodA: uniform(light), woodB: uniform(dark), rings: { value: rings } },
-      color: /* glsl */ `
-        vec3 wp = ${upright ? 'vAt' : 'vec3(vAt.y * 1.4 - 0.16, vAt.z, vAt.x * 0.8 + 0.031)'};
-        vec2 g = woodGrain(wp, rings, 900.0);
-        // Ribbon figure: bands that catch the light, as in quarter-sawn mahogany.
-        float band = noise3(vec3(wp.x * 30.0, wp.y * 2.2, wp.z * 30.0));
-        diffuseColor.rgb = mix(woodA, woodB, clamp(g.x * 0.85 + (band - 0.5) * 0.28, 0.0, 1.0));
-        finish = (g.y - 0.5) * 0.2 + (band - 0.5) * 0.12;
-      `,
-    },
-  )
-}
-
 /** Painted and upholstered things: vertex colours, with `gloss` running from cloth to polish. */
 export function figureMaterial() {
   return patched(
@@ -128,25 +88,6 @@ export function figureMaterial() {
   )
 }
 
-export function carpetMaterial(color: number, map: Texture | null = null) {
-  return patched(
-    { color, map, roughness: 1, metalness: 0 },
-    {
-      key: `carpet${map ? 'map' : ''}`,
-      color: /* glsl */ `
-        vec3 pile = vec3(vAt.xz, 0.0) * 420.0;
-        float tuft = mix(0.5, noise3(pile), seen(pile));
-        float wear = noise3(vec3(vAt.xz * 1.7, 2.0)) * 0.6 + noise3(vec3(vAt.xz * 6.0, 9.0)) * 0.4;
-        diffuseColor.rgb *= 0.72 + tuft * 0.4 + wear * 0.18;
-      `,
-    },
-  )
-}
-
-export function plain(color: number, roughness = 0.6, metalness = 0, extra: MeshStandardMaterialParameters = {}) {
-  return new MeshStandardMaterial({ color, roughness, metalness, ...extra })
-}
-
 /**
  * The dark hall. Nothing there is lit by the room's lamps; it only gets the glow that falls out through
  * the glass, plus a little house light. Cheap enough for hundreds of seats.
@@ -166,7 +107,6 @@ export function hallMaterial(color = 0xffffff, vertexColors = false) {
     defines: vertexColors ? { USE_TINT: '' } : {},
     vertexShader: /* glsl */ `
       #include <common>
-      #include <logdepthbuf_pars_vertex>
       varying vec3 vWorld; varying vec3 vN; varying vec3 vTint;
       #ifdef USE_TINT
         attribute vec3 color;
@@ -189,15 +129,12 @@ export function hallMaterial(color = 0xffffff, vertexColors = false) {
         vWorld = w.xyz;
         vN = normalize(mat3(modelMatrix) * n);
         gl_Position = projectionMatrix * viewMatrix * w;
-        #include <logdepthbuf_vertex>
       }`,
     fragmentShader: /* glsl */ `
       #include <common>
-      #include <logdepthbuf_pars_fragment>
       uniform vec3 base; uniform vec3 house; uniform vec3 spill; uniform vec3 window; uniform float glow;
       varying vec3 vWorld; varying vec3 vN; varying vec3 vTint;
       void main() {
-        #include <logdepthbuf_fragment>
         vec3 n = normalize(vN);
         // Nearest point of the lit window, so the spill is wide and soft.
         vec3 from = vec3(clamp(vWorld.x, -3.2, 3.2), clamp(vWorld.y, 0.4, 2.4), window.z);

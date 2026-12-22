@@ -43,7 +43,6 @@ export class Glass {
       },
       vertexShader: /* glsl */ `
         #include <common>
-        #include <logdepthbuf_pars_vertex>
         uniform mat4 project;
         varying vec4 vMirror; varying vec3 vWorld;
         void main() {
@@ -51,15 +50,12 @@ export class Glass {
           vWorld = w.xyz;
           vMirror = project * w;
           gl_Position = projectionMatrix * viewMatrix * w;
-          #include <logdepthbuf_vertex>
         }`,
       fragmentShader: /* glsl */ `
         #include <common>
-        #include <logdepthbuf_pars_fragment>
         uniform sampler2D mirror; uniform float strength; uniform vec3 tint; uniform vec3 dim;
         varying vec4 vMirror; varying vec3 vWorld;
         void main() {
-          #include <logdepthbuf_fragment>
           vec3 to = normalize(cameraPosition - vWorld);
           float edge = pow(1.0 - abs(to.z), 4.0);
           if (cameraPosition.z < vWorld.z) {

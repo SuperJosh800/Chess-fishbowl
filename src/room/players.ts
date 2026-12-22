@@ -182,7 +182,10 @@ const stanceOf = (a: Attitude): Stance => {
   return out
 }
 
-const UP = new Vector3(0, 1, 0)
+/** A knight is not round. The fingers fit it when they come from these sides, radians from where it faces. */
+const KNIGHT = [1.41, 2.72, -1.73, -0.44]
+/** Turns of the wrist about a held piece, radians. */
+const TURNS = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1].flatMap((a) => [a, -a])
 
 class Actor {
   readonly figure: Figure
@@ -196,8 +199,10 @@ class Actor {
   private readonly pace = 1.15
   private blink = 2
   private readonly gaze = new Vector3(0, BOARD.top, 0)
-  /** How far the reaching hand is turned aside, about the piece, to miss its neighbours. */
+  /** The heading of the reaching hand, the one it should have, and the move that is for. */
   private swing = 0
+  private course = 0
+  private move: PiecePose | null = null
   private lastPoint = new Vector3(0, BOARD.top, 0)
   /** Worst gap between a wrist and where it was asked to be, for checks. */
   miss = 0
@@ -271,10 +276,10 @@ class Actor {
     let reach: Held | null = null
     if (mine) {
       const grip = figure.grips[PIECES[mine.piece].type]
-      const turn = this.reachTurn(mine.point)
-      const best = this.aside(turn, mine, poses)
-      this.swing = mine.weight < 0.35 || !dt ? best : lerp(this.swing, best, damp(9, dt))
-      turn.premultiply(new Quaternion().setFromAxisAngle(UP, this.swing))
+      if (this.move !== mine.from) this.course = this.heading(mine, poses)
+      this.move = mine.from
+      this.swing = mine.weight < 0.35 || !dt ? this.course : lerp(this.swing, this.course, damp(9, dt))
+      const turn = this.handAt(this.swing)
       // A carried piece leans a little; the hand leans with it.
       const { x, y, z, yaw, tilt } = poses[mine.piece]
       const point = mine.point.clone()
@@ -336,6 +341,8 @@ class Actor {
   /** When each hand moves in a change of pose: the upper of two folded hands leaves first and comes last. */
   private order(side: Side): [number, number] {
     const [parting, folding] = [this.from?.arms.R.over, this.attitude.R.touch === 'over']
+    // Out of the lap together, the left one up to the face: the right one goes ahead.
+    if (side === 'L' && this.attitude.L.frame === 'head' && this.from && under(this.from.arms.L) && under(this.from.arms.R)) return [0.2, 1]
     return side === 'R' ? [folding ? 0.3 : 0, 1] : [parting ? 0.12 : 0, folding ? 0.7 : parting ? 0.8 : 1]
   }
 
@@ -363,7 +370,9 @@ class Actor {
       return this.clear(along(stops, u), side, (under(to) ? u < off : u > off) ? 'up' : 'back', 0.5)
     }
     if (side === 'L' && (this.from?.glass ?? 0) !== (this.attitude.holdsGlass ? 1 : 0)) {
-      return this.clear(along([[0, from], [0.5, this.atGlass()], [1, to]], smooth(t)), side, 'up', t)
+      // Even on both sides of the middle, when the glass is taken or let go: see `carryGlass`.
+      const wait = Math.max(begin, 1 - end)
+      return this.clear(along([[0, from], [0.5, this.atGlass()], [1, to]], smooth((t - wait) / (1 - 2 * wait))), side, 'up', t)
     }
     const ease = smoother((t - begin) / (end - begin))
     let out: Held
@@ -374,7 +383,11 @@ class Actor {
       if (head) stops.push([tail ? 0.35 : 0.3, this.before(from, side)!])
       if (tail) stops.push([head ? 0.65 : 0.7, this.before(to, side)!])
       out = along([...stops, [1, to]], ease)
-      out.at.z += Math.sin(Math.PI * ease) * 0.03
+      const arc = Math.sin(Math.PI * ease)
+      // On the way to the wide brace the body is far over the board: higher then, to pass above the pieces.
+      const wide = Math.abs(to.at.x) > 0.3
+      out.at.y += wide ? arc * 0.025 : 0
+      out.at.z += arc * (wide ? 0.02 : 0.03)
     } else {
       out = mix(from, to, ease)
       out.at.y += smooth(Math.min(ease, 1 - ease) * 7) * (from.over || to.over ? 0.105 : Math.min(1, from.at.distanceTo(to.at) / 0.12) * 0.03)
@@ -418,7 +431,7 @@ class Actor {
       w = (w - 0.4) / 0.6
     }
     if (w <= 0) return from
-    const out = mix(from, reach, smooth((w - 0.12) / 0.88))
+    const out = mix(from, reach, smooth((w - 0.12) / 0.74))
     const over = lerp(Math.max(reach.at.y, TOP + 0.24), reach.at.y, smooth((w - 0.62) / 0.38))
     out.at.y = lerp(from.at.y, over, smooth(w * 2.1))
     out.turn = from.turn.clone().slerp(reach.turn, smooth((w - 0.1) / 0.7))
@@ -426,41 +439,59 @@ class Actor {
     return this.clear(out, 'R', 'up', w)
   }
 
-  /** How the right hand is held to pick something up at a point: fingers forward and down. */
-  private reachTurn(point: Vector3) {
-    const shoulder = this.figure.bones.upperR.getWorldPosition(new Vector3())
-    const ahead = new Vector3(point.x - shoulder.x, 0, point.z - shoulder.z).normalize()
-    ahead.lerp(new Vector3(this.forward, 0, 0), 0.35).normalize()
-    const fingers = ahead.clone().multiplyScalar(0.72).add(new Vector3(0, -0.7, 0))
-    const palm = ahead.multiplyScalar(-0.7).add(new Vector3(0, -0.72, 0))
-    return handTurn(fingers, palm)
+  /** The easy heading for the right hand at a place: an angle about the vertical, 0 along +x and rising towards +z. */
+  private towards(point: { x: number; z: number }) {
+    const ahead = new Vector3(point.x + this.forward * 0.44, 0, point.z - this.forward * 0.17).normalize()
+    ahead.lerp(new Vector3(this.forward, 0, 0), 0.35)
+    const angle = Math.atan2(ahead.z, ahead.x)
+    return this.forward < 0 && angle < 0 ? angle + 2 * Math.PI : angle
   }
 
-  /** The turn about the held piece that keeps the other fingers off the pieces around it. */
-  private aside(turn: Quaternion, mine: HandCue, poses: PiecePose[]) {
-    const { type } = PIECES[mine.piece]
+  /** How the right hand is held to pick something up: fingers down and along a heading. */
+  private handAt(heading: number) {
+    const [x, z] = [Math.cos(heading), Math.sin(heading)]
+    return handTurn(new Vector3(x * 0.72, -0.7, z * 0.72), new Vector3(-x * 0.7, -0.72, -z * 0.7))
+  }
+
+  /**
+   * The heading of the hand for a whole move, so that its fingers never slide round the piece. It has to keep the
+   * other fingers off the pieces around both squares, without twisting the wrist more than it must.
+   */
+  private heading({ piece, from, to }: HandCue, poses: PiecePose[]) {
+    const { type } = PIECES[piece]
     const grip = this.figure.grips[type]
-    const shape = mine.held ? grip.closed : grip.open
-    // Judged where the hand will be once it is down, not while it still passes overhead.
-    const foot = Math.abs(mine.point.x) < BOARD.play / 2 && Math.abs(mine.point.z) < BOARD.play / 2 ? BOARD.top : TABLE.top
-    const down = new Vector3(mine.point.x, foot + PIECE[type].grip, mine.point.z)
-    const near = poses.flatMap((p, i) => {
-      const kind = PIECE[PIECES[i].type]
-      const far = Math.hypot(p.x - down.x, p.z - down.z)
-      return i !== mine.piece && p.scale > 0.5 && far < 0.13 && far > 0.02 ? [{ x: p.x, z: p.z, top: p.y + kind.height + 0.006, r: kind.base * 0.8 + 0.009 }] : []
-    })
-    if (!near.length) return 0
-    const fingers = this.figure.fingers('R', grip.at.clone().negate(), new Quaternion(), shape).map((p) => p.applyQuaternion(turn))
-    let best = 0
+    // Open to take it and to let go, closed in between: there has to be room for both.
+    const turn = this.handAt(0)
+    const fingers = [
+      ...this.figure.fingers('R', grip.openAt.clone().negate().applyQuaternion(turn), turn, grip.open),
+      ...this.figure.fingers('R', grip.at.clone().negate().applyQuaternion(turn), turn, grip.closed),
+    ]
+    // The joints are far apart: half way between them counts as well.
+    for (let i = fingers.length - 1; i > 0; i--) if (i % 4) fingers.push(fingers[i].clone().lerp(fingers[i - 1], 0.5))
+    const ends = [from, to].map((end) => ({
+      end,
+      easy: this.towards(end),
+      near: poses.flatMap((p, i) => {
+        const kind = PIECE[PIECES[i].type]
+        const far = Math.hypot(p.x - end.x, p.z - end.z)
+        return i !== piece && p.scale > 0.5 && far < 0.13 && far > 0.02 ? [{ x: p.x, z: p.z, foot: p.y, top: p.y + kind.height + 0.005, base: kind.base + 0.008 }] : []
+      }),
+    }))
+    const middle = (ends[0].easy + ends[1].easy) / 2
+    let best = middle
     let least = Infinity
-    for (const angle of [0, 0.2, -0.2, 0.4, -0.4, 0.6, -0.6, 0.8, -0.8]) {
-      const [c, s] = [Math.cos(angle), Math.sin(angle)]
-      let cost = Math.abs(angle) * 0.002 + Math.abs(angle - this.swing) * 0.002
-      for (const p of fingers) {
-        const [x, y, z] = [down.x + p.x * c + p.z * s, down.y + p.y, down.z - p.x * s + p.z * c]
-        for (const n of near) if (y < n.top) cost += Math.max(0, n.r - Math.hypot(x - n.x, z - n.z))
+    for (const angle of TURNS) {
+      const h = middle + angle
+      const [c, s] = [Math.cos(h), Math.sin(h)]
+      let cost = type === 'n' ? Math.min(...KNIGHT.map((a) => Math.acos(Math.cos(h + from.yaw - a)))) * 0.02 : 0
+      for (const { end, easy, near } of ends) {
+        cost += Math.abs(h - easy) * 0.002 + Math.max(0, Math.abs(h - easy) - 0.9) * 0.05
+        for (const p of fingers) {
+          const [x, y, z] = [end.x + p.x * c - p.z * s, end.y + PIECE[type].grip + p.y, end.z + p.x * s + p.z * c]
+          for (const n of near) if (y < n.top) cost += Math.max(0, (y > n.foot + 0.024 ? 0.0195 : n.base) - Math.hypot(x - n.x, z - n.z)) ** 2 * 200
+        }
       }
-      if (cost < least) [best, least] = [angle, cost]
+      if (cost < least) [best, least] = [h, cost]
     }
     return best
   }
@@ -525,7 +556,7 @@ class Actor {
       turn.premultiply(head.getWorldQuaternion(new Quaternion())).premultiply(level)
     } else if (pose.frame === 'square') {
       const [x, y, z] = squareCentre(pose.square!)
-      turn.copy(this.reachTurn(new Vector3(x, y, z)))
+      turn.copy(this.handAt(this.towards({ x, z })))
       at.set(x, y + at.y, z).sub(figure.grips.r.openAt.clone().applyQuaternion(turn))
       root.worldToLocal(at)
       turn.premultiply(level)
@@ -559,9 +590,10 @@ export class Players {
     this.next = { w: name ? MOODS[name].w : pick('w', 1), b: name ? MOODS[name].b : pick('b', 3) }
   }
 
-  private take() {
-    this.white.take(this.next.w)
-    this.black.take(this.next.b)
+  /** Whoever is moving a piece finishes that first, unless the hand is to stay where it is. */
+  private take(cue: HandCue | null = null) {
+    if (cue?.side !== 'w' || this.next.w.R.frame === 'square') this.white.take(this.next.w)
+    if (cue?.side !== 'b' || this.next.b.R.frame === 'square') this.black.take(this.next.b)
   }
 
   settle() {
@@ -572,7 +604,7 @@ export class Players {
 
   update(time: number, dt: number, cue: HandCue | null, calm: boolean, poses: PiecePose[]) {
     // Nobody holds out a hand while a move is still being made.
-    if (!cue || this.next.w !== MOODS.handshake.w) this.take()
+    if (!cue || this.next.w !== MOODS.handshake.w) this.take(cue)
     this.white.update(time, dt, cue, calm, poses)
     this.black.update(time, dt, cue, calm, poses)
     this.white.carryGlass(this.glasses.w)

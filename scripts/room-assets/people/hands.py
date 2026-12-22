@@ -23,7 +23,7 @@ OUTLINE = {
     'n': (53, [12.8, 16.5, 15.5, 12.6, 11.9, 11.2, 11.3, 11.6, 11.1, 10.5, 10.5, 10.1, 10.6, 11.7, 10.9, 11.2, 10.3, 10.1, 9.4, 8.6, 7.5, 5.6, 4.4, 4.4, 4.5]),
     'p': (41, [14.3, 14.8, 14.6, 13.8, 10.9, 7.3, 5.8, 4.8, 4.1, 4.0, 5.3, 8.6, 8.4, 9.3, 9.4, 9.1, 7.7, 3.4]),
 }
-# How the hand is held while picking something up: see reachTurn in src/room/players.ts.
+# How the hand is held while picking something up: see handAt in src/room/players.ts.
 UP = unit([0, 0.72, -0.70])  # the way up, felt from inside the hand
 AHEAD = unit([0, 0.70, 0.72])
 SIDE = np.array([1.0, 0, 0])  # towards the thumb, for a right hand

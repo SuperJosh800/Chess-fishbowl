@@ -92,7 +92,10 @@ export class Figure {
   /** Meshes near enough to be worth full detail, and what to draw instead on slow machines. */
   private readonly swaps: { mesh: SkinnedMesh; full: BufferGeometry; light: BufferGeometry }[] = []
 
+  private readonly slide: number
+
   constructor(assets: Assets, look: Look, parts: Part[]) {
+    this.slide = look.slide ?? 0
     const { figure, meshes } = assets.person(look.name)
     this.bend = figure.bend
     this.order = figure.bones.map(({ name, parent, at }) => {
@@ -209,7 +212,7 @@ export class Figure {
     return eyeL.clone().add(eyeR).multiplyScalar(0.5).sub(head).add(new Vector3(0, 0, 0.016)).applyMatrix4(this.bones.head.matrixWorld)
   }
 
-  /** Sets the spine. `u` 0..1 adds the stretch needed to reach across the table with the right arm. */
+  /** Sets the spine. `u` 0..1.15 adds the stretch needed to reach across the table with the right arm. */
   private spine(st: Stance, u: number) {
     const b = this.bones
     const lean = st.lean + (Math.max(1.02, st.lean) - st.lean) * u
@@ -217,7 +220,7 @@ export class Figure {
     // A long reach lifts the player off the chair, as it does in life.
     b.hips.rotation.set(lean * 0.3 - 0.12, twist * 0.1, -st.roll * 0.2, 'YXZ')
     const joints = new Vector3().addVectors(this.rest.thighL, this.rest.thighR).multiplyScalar(0.5).sub(this.rest.hips)
-    b.hips.position.set(0, st.rise + smooth(u / 0.85) * 0.17, st.forward + u * 0.02).sub(joints.applyQuaternion(b.hips.quaternion))
+    b.hips.position.set(0, st.rise + smooth(u / 0.85) * 0.17, st.forward + u * this.slide).sub(joints.applyQuaternion(b.hips.quaternion))
     b.spine.rotation.set(lean * 0.4 + 0.12, twist * 0.45, -st.roll * 0.4, 'YXZ')
     b.chest.rotation.set(lean * 0.3 - st.breath * 0.01, twist * 0.45, -st.roll * 0.4, 'YXZ')
     b.clavL.rotation.set(0, 0, st.breath * 0.012)
@@ -229,19 +232,22 @@ export class Figure {
     return this.rest[from].distanceTo(this.rest[to])
   }
 
-  /** How much stretch (0..1) the right arm needs to put the wrist at a world point. */
+  /** How much stretch (0..1.15) the right arm needs to put the wrist at a world point. */
   stretchFor(st: Stance, wrist: Vector3) {
     const most = (this.length('upperR', 'foreR') + this.length('foreR', 'handR')) * 0.96
-    const far = (u: number) => {
+    const gap = (u: number) => {
       this.spine(st, u)
       this.bones.hips.updateWorldMatrix(true, true)
-      return this.bones.upperR.getWorldPosition(new Vector3()).distanceTo(wrist) > most
+      return this.bones.upperR.getWorldPosition(new Vector3()).distanceTo(wrist) - most
     }
-    if (!far(0)) return 0
-    let [lo, hi] = [0, 1]
-    for (let i = 0; i < 9; i++) {
+    if (gap(0) <= 0) return 0
+    // Leaning further helps only so far: past that the shoulder sinks away again.
+    let hi = 1.15
+    for (let u = 1.1; gap(hi) > 0 && u > 0.8; u -= 0.05) if (gap(u) < gap(hi)) hi = u
+    let lo = 0
+    for (let i = 0; i < 9 && gap(hi) <= 0.0005; i++) {
       const mid = (lo + hi) / 2
-      if (far(mid)) lo = mid
+      if (gap(mid) > 0) lo = mid
       else hi = mid
     }
     return hi

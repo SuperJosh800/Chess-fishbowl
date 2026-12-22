@@ -1,18 +1,19 @@
 // Samples the players' poses in the running app, for check.py: every mood, the changes between them, and every
 // move of the game as it is played out by hand.
-// node sample.cjs URL OUT.json [every]     (needs playwright and `npx vite` running; every 0 skips the moves)
+// node sample.cjs URL OUT.json [every] [first]     (needs playwright and `npx vite` running)
+// Plays every so many moves, from the first; every 0 skips them. All 116 at once are too much for one page.
 
 const { chromium } = require('playwright')
 const { writeFileSync } = require('node:fs')
 
-const [url, out, every = '1'] = process.argv.slice(2)
+const [url, out, every = '4', first = '1'] = process.argv.slice(2)
 ;(async () => {
   const browser = await chromium.launch()
   const page = await browser.newPage({ viewport: { width: 320, height: 200 } })
   page.on('pageerror', (e) => console.log(e.stack))
   await page.goto(`${url}/?room=1&still=1`)
   await page.waitForFunction('window.__room', null, { timeout: 120000 })
-  const data = await page.evaluate((every) => {
+  const data = await page.evaluate(([every, first]) => {
     const r = window.__room
     r.manual = true
     r.stop()
@@ -107,7 +108,7 @@ const [url, out, every = '1'] = process.argv.slice(2)
       }
     }
     // Every move, played by hand.
-    for (let ply = 1; every && ply <= 116; ply += every) {
+    for (let ply = first; every && ply <= 116; ply += every) {
       show.jump(ply - 1, true)
       players.settle()
       r.advance(0)
@@ -120,7 +121,7 @@ const [url, out, every = '1'] = process.argv.slice(2)
     }
     for (const s of samples) s.glass = samples[0].glass
     return { statics, samples, pieces, names: players.white.figure.order.map((b) => b.name) }
-  }, Number(every))
+  }, [Number(every), Number(first)])
   writeFileSync(out, JSON.stringify(data))
   console.log(data.samples.length, 'samples')
   await browser.close()

@@ -177,6 +177,8 @@ export class Things {
                   vec3 out_ = refract(t, wall, 1.33);
                   through = beyond(q, dot(out_, out_) < 0.01 ? reflect(t, wall) : out_, level);
                 }
+                // Mahogany all round would make it look like rosé; water is known by being colourless.
+                through = mix(vec3(dot(through, vec3(0.2126, 0.7152, 0.0722))), through, 0.3);
                 // Straight through the middle one also sees what really is behind: that part is left to blending.
                 float bent = mix(0.10, 0.85, pow(1.0 - saturate(abs(dot(geometryNormal, geometryViewDir))), 2.2));
                 diffuseColor.a = bent;

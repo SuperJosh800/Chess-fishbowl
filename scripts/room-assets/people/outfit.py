@@ -138,7 +138,7 @@ class Outfit:
         ny = t.y['neck']
         wool = [lapel, mirror(lapel), k.collar(), k.pocket(0.105, ny - 0.185, 0.095, 0.022, 0.12)]
         for s in (1, -1):
-            wool.append(k.pocket(s * 0.115, t.button - 0.075, 0.135, 0.05, -s * 0.06, 0.0035))
+            wool.append(k.pocket(s * 0.086, t.button - 0.075, 0.106, 0.044, -s * 0.06, 0.0035))
         horn = [k.button(0, t.button - 0.004, 0.0105), k.sleeve_buttons('L'), k.sleeve_buttons('R')]
         shirt = t.shirt()
         shirt.w = best_four(shirt.w)

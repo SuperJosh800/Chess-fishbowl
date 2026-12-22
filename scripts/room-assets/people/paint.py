@@ -218,7 +218,7 @@ class Painter:
         # Brows and scalp are shaded under the hair that grows there.
         brow = look['brow_area'](p, self) * face
         c = c * (1 - 0.74 * brow[:, None]) + linear(look['hair']) * 0.74 * brow[:, None]
-        scalp = smooth(-0.003, 0.016, self.hairline(p) + 0.003 * clouds(p, 0.004, 2, 91)) * (self.part == 0)
+        scalp = smooth(-0.003, 0.016, self.hairline(p) + 0.003 * clouds(p, 0.004, 2, 91)) * face
         c = c * (1 - 0.95 * scalp[:, None]) + linear(look['hair']) * 0.3 * scalp[:, None]
         # Nails.
         nail = self.nails() * hand

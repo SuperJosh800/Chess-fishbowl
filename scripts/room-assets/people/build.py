@@ -239,7 +239,7 @@ def main():
     # Hair. Each card point follows the skin or lash strip nearest to it.
     lash = {s * k: np.unique(b['quads'][b['group'] == b['groups'].index(f'helper-{"l" if s > 0 else "r"}-eyelashes-{k}')]) for s in (1, -1) for k in (1, 2)}
     front = np.nonzero((b['w'][:BODY, ID['head']] > 0.4) & (v[:BODY, 2] > rig.rest('eyeL')[2] - 0.05))[0]
-    for level, detail in ((('hair', 1.0), ('hairLight', 0.3)) if who in PLAYERS else (('hair', 0.62), ('hairLight', 0.2))):
+    for level, detail in ((('hair', 1.0), ('hairLight', 0.42)) if who in PLAYERS else (('hair', 0.62), ('hairLight', 0.2))):
         g = hair.grow(who, v, rig, LOOKS[who], detail)
         w = np.zeros((len(g['v']), len(human.BONES)))
         low = smooth(rig.rest('head')[1] - 0.0, rig.rest('head')[1] - 0.03, g['v'][:, 1])

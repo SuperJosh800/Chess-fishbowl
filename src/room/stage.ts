@@ -308,6 +308,8 @@ export class Stage {
     this.lights.setShadowSize(q.shadow)
     this.develop.setSamples(q.samples)
     if (this.lightened !== q.light) lighten((this.lightened = q.light))
+    this.players.detail(q.fine)
+    this.chamber.detail(q.fine)
     this.hall.thin(q.crowd)
   }
 

@@ -55,12 +55,23 @@ export class Glass {
         #include <common>
         uniform sampler2D mirror; uniform float strength; uniform vec3 tint; uniform vec3 dim;
         varying vec4 vMirror; varying vec3 vWorld;
+        vec3 plainRoom(vec3 from, vec3 way) {
+          float far = (from.z - ${ROOM.back.toFixed(2)}) / max(-way.z, 1e-3);
+          float side = (${ROOM.halfWidth.toFixed(2)} - from.x * sign(way.x)) / max(abs(way.x), 1e-3);
+          vec3 at = from + way * min(far, side);
+          float along = side < far ? at.z : at.x;
+          vec3 wood = vec3(0.028, 0.015, 0.010) * (0.85 + 0.3 * smoothstep(0.47, 0.5, abs(fract(along / 0.92) - 0.5)));
+          vec3 cloth = vec3(0.012, 0.020, 0.044) * (1.0 - 0.6 * smoothstep(0.485, 0.495, abs(fract(along / 1.22) - 0.5)));
+          vec3 c = mix(wood, cloth, smoothstep(0.96, 1.0, at.y));
+          c = mix(c, vec3(0.075), smoothstep(${(ROOM.height - 0.35).toFixed(2)}, ${(ROOM.height - 0.2).toFixed(2)}, at.y));
+          return mix(vec3(0.016, 0.018, 0.024), c, smoothstep(-0.02, 0.06, at.y));
+        }
         void main() {
           vec3 to = normalize(cameraPosition - vWorld);
           float edge = pow(1.0 - abs(to.z), 4.0);
           if (cameraPosition.z < vWorld.z) {
-            // Inside: a dark mirror. Without the reflection pass it falls back to a plain dark sheen.
-            vec3 seen = texture2DProj(mirror, vMirror).rgb * tint * strength;
+            // Inside: a dark mirror. Without the reflection pass it shows the far wall as plain bands of colour.
+            vec3 seen = strength > 0.5 ? texture2DProj(mirror, vMirror).rgb * tint : plainRoom(vWorld, vec3(-to.xy, to.z));
             gl_FragColor = vec4(seen * (0.6 + 0.3 * edge) + dim, 1.0);
           } else {
             // From the hall: a trace of green at the edges and one soft streak of light.

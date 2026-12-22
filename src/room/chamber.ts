@@ -149,7 +149,7 @@ export class Chamber {
       seat.rotation.y = turn
       this.group.add(seat)
 
-      const figure = new Figure(assets, ARBITERS[s < 0 ? 0 : 1], [{ level: 1, layer: 0, shadow: true }])
+      const figure = new Figure(assets, ARBITERS[s < 0 ? 0 : 1], [{ level: 0, layer: 0, shadow: true }])
       figure.root.position.set(cx, SEAT.hipHeight, cz)
       figure.root.rotation.y = turn
       this.group.add(figure.root)
@@ -170,6 +170,10 @@ export class Chamber {
       this.arbiters.push(figure)
     }
     this.add(assemble(papers), shared)
+  }
+
+  detail(full: boolean) {
+    for (const a of this.arbiters) a.detail(full)
   }
 
   level(v: number) {

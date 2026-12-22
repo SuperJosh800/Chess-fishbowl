@@ -579,6 +579,11 @@ export class Players {
     this.black.carryGlass(this.glasses.b)
   }
 
+  detail(full: boolean) {
+    this.white.figure.detail(full)
+    this.black.figure.detail(full)
+  }
+
   dispose() {
     this.white.figure.dispose()
     this.black.figure.dispose()

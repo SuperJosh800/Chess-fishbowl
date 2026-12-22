@@ -89,6 +89,8 @@ export class Figure {
   private readonly materials: PersonMaterials
   private readonly meshes: SkinnedMesh[] = []
   private readonly heads: SkinnedMesh[] = []
+  /** Meshes near enough to be worth full detail, and what to draw instead on slow machines. */
+  private readonly swaps: { mesh: SkinnedMesh; full: BufferGeometry; light: BufferGeometry }[] = []
 
   constructor(assets: Assets, look: Look, parts: Part[]) {
     const { figure, meshes } = assets.person(look.name)
@@ -147,9 +149,9 @@ export class Figure {
         this.meshes.push(mesh)
         return mesh
       }
-      add(finest('skin', level), m.skin)
-      this.heads.push(add(finest('eyes', level), m.eyes), add(finest(hair, 0), m.hair))
-      add(finest('cloth', level), m.cloth)
+      const near = [add(finest('skin', level), m.skin), add(finest('eyes', level), m.eyes), add(finest(hair, 0), m.hair), add(finest('cloth', level), m.cloth)]
+      this.heads.push(near[1], near[2])
+      if (level === 0) ['skin', 'eyes', 'hairLight', 'cloth'].forEach((name, i) => this.swaps.push({ mesh: near[i], full: near[i].geometry, light: finest(name, name === 'hairLight' ? 0 : 1) }))
     }
   }
 
@@ -182,6 +184,18 @@ export class Figure {
   /** A point given in hand space, in the room. */
   handPoint(side: Side, at: Vector3) {
     return at.clone().applyQuaternion(this.canon[side]).applyMatrix4(this.bones[`hand${side}`].matrixWorld)
+  }
+
+  /** Full detail, or less of it for slow machines. */
+  detail(full: boolean) {
+    for (const s of this.swaps) {
+      const next = full ? s.full : s.light
+      if (s.mesh.geometry === next) continue
+      const [names, amounts] = [Object.keys(s.mesh.morphTargetDictionary ?? {}), s.mesh.morphTargetInfluences ?? []]
+      s.mesh.geometry = next
+      s.mesh.updateMorphTargets()
+      this.set(Object.fromEntries(names.map((name, i) => [name, amounts[i]])), [s.mesh])
+    }
   }
 
   /** Hides the head when looking out through its eyes; the hands, drawn with it, stay. */
@@ -280,8 +294,8 @@ export class Figure {
     this.set(amounts)
   }
 
-  private set(amounts: Record<string, number>) {
-    for (const mesh of this.meshes) {
+  private set(amounts: Record<string, number>, meshes = this.meshes) {
+    for (const mesh of meshes) {
       const names = mesh.morphTargetDictionary
       if (names) for (const name in amounts) if (name in names) mesh.morphTargetInfluences![names[name]] = amounts[name]
     }

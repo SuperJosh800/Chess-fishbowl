@@ -5,10 +5,10 @@ import { Group, Object3D, Quaternion, Vector3 } from 'three'
 import type { Assets } from './assets'
 import { Figure, handTurn, mixHands, type HandName, type HandShape, type Side, type Stance, type TouchName } from './figure'
 import type { MoodName } from './game'
-import { BOARD, SEAT, squareCentre, TABLE } from './layout'
+import { BOARD, PIECE, SEAT, squareCentre, TABLE } from './layout'
 import { clamp, damp, lerp, smooth, smoother } from './math'
 import { DING, GUKESH } from './people'
-import type { HandCue } from './playback'
+import type { HandCue, PiecePose } from './playback'
 import { PIECES } from './positions'
 import { MIRRORED } from './reflection'
 import { GLASS_AT } from './table'
@@ -58,9 +58,9 @@ const OVER_R = flip({ frame: 'seat', touch: 'over', pole: [0.9, -0.5, -0.5], elb
 const BRACE: ArmPose = { frame: 'seat', wrist: [0.33, TOP + 0.0405, 0.285], fingers: [-0.85, -0.1, 0.42], palm: [0, -1, 0], hand: 'rest', pole: [1, 0.1, -0.5], elbow: ELBOW }
 const LAP: ArmPose = { frame: 'seat', wrist: [0.14, 0.115, 0.235], fingers: [-0.1, -0.1, 0.99], palm: [0, -1, -0.12], hand: 'rest', pole: [0.55, -0.4, -0.9] }
 // On the way there: back off the table with the fingers turned in, then down between its edge and the body.
-const OFF: ArmPose = { frame: 'seat', wrist: [0.262, TOP + 0.1, 0.14], fingers: [-0.12, -0.85, 0.45], palm: [0, -0.4, -0.9], hand: 'rest', pole: [0.45, -0.3, -1], elbow: 0.02 }
-const BACK: ArmPose = { frame: 'seat', wrist: [0.258, TOP + 0.09, 0.225], fingers: [-0.15, -0.5, 0.83], palm: [0, -0.9, -0.5], hand: 'rest', pole: [0.45, -0.3, -1], elbow: 0.02 }
-const DOWN: ArmPose = { frame: 'seat', wrist: [0.235, TOP + 0.02, 0.145], fingers: [0, -0.76, 0.62], palm: [0, -0.6, -0.75], hand: 'rest', pole: [0.45, -0.3, -1] }
+const OFF: ArmPose = { frame: 'seat', wrist: [0.28, TOP + 0.1, 0.145], fingers: [0.05, -0.85, 0.45], palm: [0, -0.4, -0.9], hand: 'rest', pole: [0.45, -0.3, -1], elbow: 0.02 }
+const BACK: ArmPose = { frame: 'seat', wrist: [0.275, TOP + 0.09, 0.225], fingers: [0.02, -0.5, 0.83], palm: [0, -0.9, -0.5], hand: 'rest', pole: [0.45, -0.3, -1], elbow: 0.02 }
+const DOWN: ArmPose = { frame: 'seat', wrist: [0.25, TOP + 0.02, 0.145], fingers: [-0.05, -0.76, 0.62], palm: [0, -0.6, -0.75], hand: 'rest', pole: [0.45, -0.3, -1] }
 const CHIN_L: ArmPose = { frame: 'head', touch: 'think', pole: [0.55, -1, 0.35], elbow: ELBOW }
 const PROP_L: ArmPose = { frame: 'head', touch: 'prop', pole: [0.7, -1, 0.3], elbow: ELBOW }
 const BROW_L: ArmPose = { frame: 'head', touch: 'brow', pole: [0.7, -1, 0.4], elbow: ELBOW }
@@ -182,6 +182,8 @@ const stanceOf = (a: Attitude): Stance => {
   return out
 }
 
+const UP = new Vector3(0, 1, 0)
+
 class Actor {
   readonly figure: Figure
   readonly seat = new Group()
@@ -194,6 +196,8 @@ class Actor {
   private readonly pace = 1.15
   private blink = 2
   private readonly gaze = new Vector3(0, BOARD.top, 0)
+  /** How far the reaching hand is turned aside, about the piece, to miss its neighbours. */
+  private swing = 0
   private lastPoint = new Vector3(0, BOARD.top, 0)
   /** Worst gap between a wrist and where it was asked to be, for checks. */
   miss = 0
@@ -231,7 +235,7 @@ class Actor {
     this.gaze.copy(this.lookTarget(null))
   }
 
-  update(time: number, dt: number, cue: HandCue | null, calm: boolean) {
+  update(time: number, dt: number, cue: HandCue | null, calm: boolean, poses: PiecePose[]) {
     this.progress = Math.min(1, this.progress + dt * this.pace)
     const ease = smoother(this.progress)
     const { figure, attitude, side, forward } = this
@@ -268,7 +272,18 @@ class Actor {
     if (mine) {
       const grip = figure.grips[PIECES[mine.piece].type]
       const turn = this.reachTurn(mine.point)
-      const wrist = mine.point.clone().sub(grip.openAt.clone().lerp(grip.at, mine.closed).applyQuaternion(turn))
+      const best = this.aside(turn, mine, poses)
+      this.swing = mine.weight < 0.35 || !dt ? best : lerp(this.swing, best, damp(9, dt))
+      turn.premultiply(new Quaternion().setFromAxisAngle(UP, this.swing))
+      // A carried piece leans a little; the hand leans with it.
+      const { x, y, z, yaw, tilt } = poses[mine.piece]
+      const point = mine.point.clone()
+      if (mine.held) {
+        const lean = new Quaternion().setFromAxisAngle(new Vector3(Math.sin(yaw), 0, Math.cos(yaw)), tilt)
+        point.set(0, PIECE[PIECES[mine.piece].type].grip, 0).applyQuaternion(lean).add(new Vector3(x, y, z))
+        turn.premultiply(lean)
+      }
+      const wrist = point.sub(grip.openAt.clone().lerp(grip.at, mine.closed).applyQuaternion(turn))
       stance.lean = lerp(stance.lean, Math.max(0.2, Math.min(stance.lean, 0.42)), late)
       wholly = figure.stretchFor(stance, wrist)
       stretch = wholly * smooth((late - 0.14) * 1.35)
@@ -421,6 +436,35 @@ class Actor {
     return handTurn(fingers, palm)
   }
 
+  /** The turn about the held piece that keeps the other fingers off the pieces around it. */
+  private aside(turn: Quaternion, mine: HandCue, poses: PiecePose[]) {
+    const { type } = PIECES[mine.piece]
+    const grip = this.figure.grips[type]
+    const shape = mine.held ? grip.closed : grip.open
+    // Judged where the hand will be once it is down, not while it still passes overhead.
+    const foot = Math.abs(mine.point.x) < BOARD.play / 2 && Math.abs(mine.point.z) < BOARD.play / 2 ? BOARD.top : TABLE.top
+    const down = new Vector3(mine.point.x, foot + PIECE[type].grip, mine.point.z)
+    const near = poses.flatMap((p, i) => {
+      const kind = PIECE[PIECES[i].type]
+      const far = Math.hypot(p.x - down.x, p.z - down.z)
+      return i !== mine.piece && p.scale > 0.5 && far < 0.13 && far > 0.02 ? [{ x: p.x, z: p.z, top: p.y + kind.height + 0.006, r: kind.base * 0.8 + 0.009 }] : []
+    })
+    if (!near.length) return 0
+    const fingers = this.figure.fingers('R', grip.at.clone().negate(), new Quaternion(), shape).map((p) => p.applyQuaternion(turn))
+    let best = 0
+    let least = Infinity
+    for (const angle of [0, 0.2, -0.2, 0.4, -0.4, 0.6, -0.6, 0.8, -0.8]) {
+      const [c, s] = [Math.cos(angle), Math.sin(angle)]
+      let cost = Math.abs(angle) * 0.002 + Math.abs(angle - this.swing) * 0.002
+      for (const p of fingers) {
+        const [x, y, z] = [down.x + p.x * c + p.z * s, down.y + p.y, down.z - p.x * s + p.z * c]
+        for (const n of near) if (y < n.top) cost += Math.max(0, n.r - Math.hypot(x - n.x, z - n.z))
+      }
+      if (cost < least) [best, least] = [angle, cost]
+    }
+    return best
+  }
+
   /** The left hand round the glass where it stands. */
   private atGlass(): Held {
     const [x, z] = GLASS_AT[this.side]
@@ -526,11 +570,11 @@ export class Players {
     this.black.settle()
   }
 
-  update(time: number, dt: number, cue: HandCue | null, calm: boolean) {
+  update(time: number, dt: number, cue: HandCue | null, calm: boolean, poses: PiecePose[]) {
     // Nobody holds out a hand while a move is still being made.
     if (!cue || this.next.w !== MOODS.handshake.w) this.take()
-    this.white.update(time, dt, cue, calm)
-    this.black.update(time, dt, cue, calm)
+    this.white.update(time, dt, cue, calm, poses)
+    this.black.update(time, dt, cue, calm, poses)
     this.white.carryGlass(this.glasses.w)
     this.black.carryGlass(this.glasses.b)
   }

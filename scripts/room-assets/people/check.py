@@ -14,7 +14,6 @@ import numpy as np
 from mathutils.bvhtree import BVHTree
 
 import human
-from hands import NECKS
 from human import ID
 
 WHO = {'w': 'ding', 'b': 'gukesh'}
@@ -63,6 +62,8 @@ class Body:
         self.group['torso'] = ('cloth', pick(c, [ID[n] for n in ('hips', 'spine', 'chest')], 0.85))
         self.group['back'] = ('cloth', pick(c, [ID[n] for n in ('hips', 'spine', 'chest', 'clavL', 'clavR')], 0.7) & (c['v'][:, 2] < 0.0))
         self.group['legs'] = ('cloth', pick(c, [ID[n + k] for n in ('thigh', 'shin', 'foot') for k in 'LR'], 0.8))
+        bone = s['w'][self.group['handR'][1]].argmax(1)
+        self.ends = [np.nonzero(bone == ID[f'fR{k}2'])[0] for k in range(3)]
         self.faces = {}
         for name, (part, mask) in self.group.items():
             f = self.part[part]['f']
@@ -121,6 +122,14 @@ def inside(points, v, f, near=0.03, tree=None):
     return worst
 
 
+def beside(points, pose, kind):
+    """Points in a piece's own space, and the piece."""
+    (cy, sy), (ct, st) = ((np.cos(a), np.sin(a)) for a in pose[4:6])
+    # As the page turns them: the yaw about y, then the tilt about z.
+    turn = np.array([[cy, 0, sy], [0, 1, 0], [-sy, 0, cy]]) @ np.array([[ct, -st, 0], [st, ct, 0], [0, 0, 1]])
+    return (points - pose[:3]) @ turn, *ROLE['pieces'][kind]
+
+
 def setup(work, statics, pieces):
     ROLE['pieces'] = {}
     for k, m in pieces.items():
@@ -170,12 +179,8 @@ def examine(job):
                 near = np.abs(v - p[:3] - [0, 0.05, 0]).max(1) < 0.08
                 if not near.any():
                     continue
-                q = v[near] - p[:3]
-                (cy, sy), (ct, st) = ((np.cos(a), np.sin(a)) for a in p[4:6])
-                # As the page turns them: the yaw about y, then the tilt about z.
-                turn = np.array([[cy, 0, sy], [0, 1, 0], [-sy, 0, cy]]) @ np.array([[ct, -st, 0], [st, ct, 0], [0, 0, 1]])
-                pv, pf, tree = ROLE['pieces'][kinds[i]]
-                say(k, limb, 'held piece' if held else 'piece', inside(q @ turn, pv, pf, tree=tree))
+                q, pv, pf, tree = beside(v[near], p, kinds[i])
+                say(k, limb, 'held piece' if held else 'piece', inside(q, pv, pf, tree=tree))
         for limb in ('handL', 'handR', 'foreL', 'foreR'):
             for v, f in ROLE['statics']['table'][3:]:
                 # A hand may close round the glass it is about to lift.
@@ -206,12 +211,11 @@ def examine(job):
             say('b', s, 'other player', inside(b[s], a[o], ROLE['body']['w'].faces[o]))
     pinch = None
     if cue and cue['closed'] == 1 and cue['weight'] == 1:
-        pads = bodies[cue['side']][1]
-        kind = kinds[cue['piece']]
-        axis = pieces[cue['piece']][:3]
-        pinch = [abs(np.hypot(pads[f'R{f}'][0] - axis[0], pads[f'R{f}'][2] - axis[2]) - NECKS[kind]) * 1000 for f in range(3)]
-        up = [abs(pads[f'R{f}'][1] - cue['point'][1]) * 1000 for f in range(3)]
-        pinch = [round(q, 2) for q in pinch] + [round(q, 2) for q in up]
+        # How far the ends of thumb, index and middle finger are from the surface of the piece.
+        g, _ = bodies[cue['side']]
+        local, _, _, tree = beside(g['handR'], pieces[cue['piece']], kinds[cue['piece']])
+        ends = ROLE['body'][cue['side']].ends
+        pinch = [round(1000 * min(tree.find_nearest(q)[3] for q in local[e].tolist()), 2) for e in ends]
     return sample['what'], found, pinch, max(p['miss'] for p in sample['people'].values()) * 1000
 
 
@@ -242,7 +246,7 @@ def main():
             print(f'  {WHO[k[0]]:7s}{k[1]:7s}{k[2]:13s}{d:6.1f} mm   {n:4d} samples, worst: {w}')
     pinches = np.array([p for _, _, p, _ in results if p])
     if len(pinches):
-        print(f'{len(pinches)} samples hold a piece. Thumb, index, middle pads miss its neck by at most', pinches[:, :3].max(0), 'mm; height off by at most', pinches[:, 3:].max(0), 'mm')
+        print(f'{len(pinches)} samples hold a piece. Thumb, index and middle finger are off its surface by at most', pinches.max(0), 'mm')
     print('wrists fall short by at most', round(max(m for *_, m in results), 2), 'mm')
     if len(sys.argv) > 3:
         json.dump(results, open(sys.argv[3], 'w'))

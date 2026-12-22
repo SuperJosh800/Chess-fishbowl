@@ -92,7 +92,7 @@ const [url, out, every = '1'] = process.argv.slice(2)
       r.advance(0)
       players.mood(moods[i], 0)
       for (let t = 1; t <= 30; t++) {
-        players.update(t / 30, 1 / 30, null, true)
+        players.update(t / 30, 1 / 30, null, true, playback.poses)
         if (t % 3 === 0 && t < 30) take(`from ${moods[i - 1]} to ${moods[i]} ${t}`)
       }
     }
@@ -102,7 +102,7 @@ const [url, out, every = '1'] = process.argv.slice(2)
       r.advance(0)
       players.mood(null, ply)
       for (let t = 1; t < 30; t++) {
-        players.update(t / 30, 1 / 30, null, true)
+        players.update(t / 30, 1 / 30, null, true, playback.poses)
         if (t % 3 === 0) take(`from idle ${ply - 5} to ${ply} ${t}`)
       }
     }

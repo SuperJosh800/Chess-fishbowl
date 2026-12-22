@@ -161,7 +161,10 @@ def grip(hand, kind, room=0.0, start=None):
     hi = np.concatenate([np.tile([1.5, 0.3, 1.7, 1.0], 4), [1.4, 1.4, 1.4, 0.9, 1.1], c0 + 0.05, [1.3]])
     weight = np.concatenate([np.full(21, 0.0011), np.zeros(4)])
     weight[8:16] *= 3
-    got = least_squares(lambda x: np.concatenate([wish(x), 0.8 * deep(x), weight * (x - x0), [0.002 * (x[4 * f + 3] - 0.5 * x[4 * f + 2]) for f in range(2)]]), np.clip(x0, lo + 1e-3, hi - 1e-3), bounds=(lo, hi), x_scale=np.r_[np.full(21, 0.3), np.full(3, 0.02), 0.3], max_nfev=400).x
+    # First a clean pinch, then the skin eased out of the flare above and below the neck.
+    got = x0
+    for clear, n in ((0, 200), (1.5, 120)):
+        got = least_squares(lambda x: np.concatenate([wish(x), clear * deep(x) if clear else [], weight * (x - x0), [0.002 * (x[4 * f + 3] - 0.5 * x[4 * f + 2]) for f in range(2)]]), np.clip(got, lo + 1e-3, hi - 1e-3), bounds=(lo, hi), x_scale=np.r_[np.full(21, 0.3), np.full(3, 0.02), 0.3], max_nfev=n).x
     at, _ = hand.pads(got[:21])
     d = at[:3] - got[21:24]
     d = d - np.outer(d @ UP, UP)

@@ -205,7 +205,7 @@ export class Stage {
     this.show.update(dt)
     this.playback.update(dt)
     const cue = this.playback.hand
-    this.players.update(this.time, dt, cue, this.calm)
+    this.players.update(this.time, dt, cue, this.calm, this.playback.poses)
     this.table.shade()
     this.subjectsMoved()
     if (this.cameras.view === 'board') this.walker.update(dt, this.playback.poses, cue, this.calm)

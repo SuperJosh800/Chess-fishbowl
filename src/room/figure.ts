@@ -198,17 +198,17 @@ export class Figure {
   /** Sets the spine. `u` 0..1 adds the stretch needed to reach across the table with the right arm. */
   private spine(st: Stance, u: number) {
     const b = this.bones
-    const lean = st.lean + (Math.max(0.94, st.lean) - st.lean) * u
+    const lean = st.lean + (Math.max(1.02, st.lean) - st.lean) * u
     const twist = st.twist + 0.38 * u
     // A long reach lifts the player off the chair, as it does in life.
     b.hips.rotation.set(lean * 0.3 - 0.12, twist * 0.1, -st.roll * 0.2, 'YXZ')
     const joints = new Vector3().addVectors(this.rest.thighL, this.rest.thighR).multiplyScalar(0.5).sub(this.rest.hips)
-    b.hips.position.set(0, st.rise + smooth(u / 0.85) * 0.17, st.forward + u * 0.045).sub(joints.applyQuaternion(b.hips.quaternion))
+    b.hips.position.set(0, st.rise + smooth(u / 0.85) * 0.17, st.forward + u * 0.02).sub(joints.applyQuaternion(b.hips.quaternion))
     b.spine.rotation.set(lean * 0.4 + 0.12, twist * 0.45, -st.roll * 0.4, 'YXZ')
     b.chest.rotation.set(lean * 0.3 - st.breath * 0.01, twist * 0.45, -st.roll * 0.4, 'YXZ')
     b.clavL.rotation.set(0, 0, st.breath * 0.012)
     // The reaching shoulder slides forward.
-    b.clavR.rotation.set(0, u * 0.4, -st.breath * 0.012 - u * 0.05)
+    b.clavR.rotation.set(0, u * 0.42, -st.breath * 0.012 - u * 0.05)
   }
 
   private length(from: string, to: string) {

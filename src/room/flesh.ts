@@ -151,7 +151,7 @@ export function personMaterials(assets: Assets, look: Look, measures: Measures):
   )
 
   const hair = patched(
-    { map: assets.texture('strands.webp'), roughness: 0.55, metalness: 0, side: DoubleSide, alphaTest: 0.02, specularIntensity: 0.35 },
+    { map: assets.texture('strands.webp'), roughness: 0.55, metalness: 0, side: DoubleSide, alphaTest: 0.02, specularIntensity: 0.08 },
     {
       key: 'hair',
       uniforms: { ...(face as object), tint: color(look.hair), gloss: { value: look.gloss } } as never,

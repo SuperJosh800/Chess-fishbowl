@@ -10,8 +10,8 @@ from functools import cache
 
 import numpy as np
 
-DATA = os.environ.get('MH_DATA', '/home/user/dl/mh/package')
-TARGETS = os.environ.get('MH_TARGETS', '/home/user/dl/mh13/x/makehuman/data/targets.npz')
+DATA = os.environ.get('MH_DATA', 'makehuman-data')
+TARGETS = os.environ.get('MH_TARGETS', 'makehuman/data/targets.npz')
 
 BODY = 13380  # vertices of the body itself; the helpers for clothes follow
 SIDES = ('L', 'R')

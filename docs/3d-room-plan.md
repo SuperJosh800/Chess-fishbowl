@@ -111,25 +111,30 @@ Order at the end follows press reports. Ding is shown quietly and with dignity.
 
 ## 6. How it is built
 
-- Plain `three`, no other runtime dependency. Models, textures and the baked light are files in `public/room/` (4.5 MB in
-  all), served by the app itself, so it still works offline on the home server. They are made by `scripts/room-assets/`; see its README.
-  (The first version made everything in the browser. That kept wood, cloth and light too simple, so it was changed.)
+- Plain `three`, no other runtime dependency. Models, textures and the baked light are files in `public/room/` (11.7 MB in
+  all, 7.3 of it people), served by the app itself, so it still works offline on the home server. They are made by `scripts/room-assets/`; see its README.
+  (The first version made everything in the browser. That kept wood, cloth, light and people too simple, so it was changed.)
 - Loaded only when the visitor opens it, so the rest of the app stays as light as it is.
 - Data: `layout.ts` (every number in section 2), `game.ts` (moves, evaluations, moments, sources), `positions.ts`
   (follows each physical piece, so any ply can be shown at once).
 - Time: `show.ts` (timeline, story, playing on against Stockfish), `playback.ts` (carrying and sliding pieces).
 - Things: `pieces.ts`, `chessset.ts`, `table.ts`, `things.ts` (furniture and small objects), `chamber.ts`, `hall.ts`, `glass.ts`, `screen.ts`.
-- Surfaces: `wood.ts` (chessmen and board), `surfaces.ts` (walls, carpet), `shading.ts` (what they share), `materials.ts` (people, hall).
+- Surfaces: `wood.ts` (chessmen and board), `surfaces.ts` (walls, carpet), `shading.ts` (what they share), `flesh.ts` (skin, eyes, hair, clothes), `materials.ts` (hall).
   Pieces are cut in the shader out of a block of wood, so the grain runs through them; every square is its own piece of veneer.
 - Light: the room's own light is baked (`room.py`). Everything that moves is lit by a probe of the room plus one lamp with soft shadows
   (`lights.ts`). `contact.ts` darkens the board under the pieces and `reflection.ts` gives it its satin reflection. Change the lamp in
   `lights.ts` and `room.py` together.
 - Picture: `develop.ts` draws in high range with four samples a pixel, then adds a little glow, shallow focus when you are very small,
   and an AgX film curve. There is no logarithmic depth buffer, because it stops edges being smoothed; the near plane moves instead.
-- People: `head.ts` and `body.ts` shape them, `figure.ts` gives them joints, `players.ts` tells them what to do.
-  Heads, hands and clothes are sculpted from blended signed distances (`sdf.ts`) when the room opens.
+- People: made by `scripts/room-assets/people/` from the MakeHuman base body (see `room-credits.md`), with clothes draped in Blender.
+  `figure.ts` moves the joints, `players.ts` tells them what to do, `people.ts` holds the colours. Every contact (fingers on each kind of
+  piece, hand to face, folded hands, handshake) is solved when they are built, against the real shapes, and stored with the body. The
+  page only chooses the path there: over the pieces, round the edge of the table, never through the other hand.
+  A hand keeps one heading for a whole move, picked to miss the neighbours of both squares.
+  `people/check.py` measures all 116 moves and every change of pose. Allowed: 2 to 3 mm into hard things, 8 to 14 where soft things press together.
 - Visitor: `cameras.ts`, `walker.ts`, `input.ts`. `stage.ts` runs it all; `RoomView.tsx`, `Dock.tsx` and `Panels.tsx` are the controls.
-- Pieces have three levels of detail. People have a detailed mesh and a simple one that casts shadows and shows in the mirror.
+- Pieces have three levels of detail. The players have a detailed mesh (about 80,000 triangles each), a lighter one for the two
+  lowest settings, and a simple one that casts shadows and shows in the mirror.
 - Target 60 fps on a normal laptop and 30 on a phone; not yet measured on real hardware. A frame is about 150 to 195 draw calls and
   0.75 to 1.55 million triangles at the best setting, 100 to 155 and 0.6 to 0.85 million at the lightest, shadows, board reflection
   and mirror included. Instanced seats and audience, one shadow light, capped pixel

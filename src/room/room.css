@@ -35,13 +35,16 @@
 /* Top: leave, ways to look, panels. */
 .room-top { position: absolute; top: max(10px, env(safe-area-inset-top)); left: 12px; right: 12px; display: flex; justify-content: space-between; align-items: center; gap: 10px; pointer-events: none; }
 .room-top > * { pointer-events: auto; }
-.room-top > .room-text, .room-views, .room-more, .room-bar, .room-caption, .room-status, .room-hint, .room-mount {
+.room-top > .room-text, .room-views, .room-versions, .room-more, .room-bar, .room-caption, .room-status, .room-hint, .room-mount {
   background: var(--ink); border: 1px solid var(--line); border-radius: 12px; backdrop-filter: blur(14px);
 }
 .room-views { position: relative; display: flex; padding: 3px; gap: 2px; overflow-x: auto; scrollbar-width: none; min-width: 0; }
 .room-views button { padding: 7px 12px; white-space: nowrap; font-size: 14px; color: var(--soft); flex: none; }
 .room-views button.on { background: #ffffff24; color: var(--ivory); }
 .room-more { display: flex; padding: 3px; }
+.room-versions { display: flex; padding: 3px; gap: 2px; flex: none; }
+.room-versions button { padding: 7px 10px; white-space: nowrap; font-size: 13px; color: var(--soft); }
+.room .room-versions button.on, .room .room-versions button.on:hover { background: var(--brass); color: #1d1405; font-weight: 650; }
 
 /* Bottom: captions, timeline, buttons. */
 .room-dock { position: absolute; left: 12px; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); max-width: 1040px; margin: 0 auto; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; pointer-events: none; }
@@ -129,6 +132,7 @@
 .room-cover p { margin: 0; color: var(--soft); max-width: 46ch; }
 .room-progress { width: min(280px, 70vw); height: 3px; background: #ffffff26; margin-top: 14px; overflow: hidden; border-radius: 2px; }
 .room-progress div { height: 100%; background: var(--brass); transform-origin: left; transition: transform 0.3s; }
+.room-choices { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 12px; }
 .room-cover small { color: var(--soft); }
 
 @media (pointer: coarse) {
@@ -152,6 +156,9 @@
   .room-panel { top: 108px; left: 12px; width: auto; bottom: 166px; z-index: 7; background: #0a1022f2; }
 }
 @media (max-width: 520px) {
+  .room-top > .room-text .wide { display: none; }
+  .room-top { gap: 8px; }
+  .room-more .room-text { padding: 8px 9px; }
   .room .room-keys .room-icon { width: 36px; }
   .room .speed { min-width: 44px; padding: 8px 6px; }
   .room-now { gap: 8px; padding-left: 4px; font-size: 14px; }

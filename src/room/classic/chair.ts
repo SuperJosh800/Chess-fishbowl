@@ -1,7 +1,7 @@
 // A high-backed office chair, sculpted once and shared by everyone in the room. Faces +z, in centimetres.
 
 import { axis, box, limb, sculpt, sphere, union, type Sdf } from './sdf'
-import { clamp } from './math'
+import { clamp } from '../math'
 
 const CM = 0.01
 

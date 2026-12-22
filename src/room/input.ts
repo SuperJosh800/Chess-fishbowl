@@ -2,7 +2,7 @@
 // everywhere else they move through the game.
 
 import type { ViewName } from './cameras'
-import type { Stage } from './stage'
+import type { Stage } from './version'
 
 export const VIEWS: { name: ViewName; id: string; label: string; title: string }[] = [
   { name: 'room', id: 'room', label: 'Room', title: 'Walk around the table' },

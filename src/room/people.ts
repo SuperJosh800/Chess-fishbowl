@@ -1,69 +1,24 @@
-// Who is in the room. Stylised figures, not likenesses.
+// Who is in the room and how they are coloured. Stand-ins, not likenesses.
 
-import type { Face } from './head'
+import type { PersonName } from './assets'
 
-export type Outfit = { jacket: number; lapel: number; shirt: number; trousers: number; shoes: number; plainJumper?: boolean }
-export type Person = { face: Face; iris: number; outfit: Outfit; build: number }
-
-export const DING: Person = {
-  face: {
-    skin: 0xe6bc9b,
-    lips: 0xb56f5e,
-    width: 1.0,
-    jaw: 1.02,
-    cheek: 1.14,
-    noseWidth: 1.02,
-    noseLength: 0.94,
-    brow: 0.85,
-    eyeHeight: 0.5,
-    eyeSlant: 0.07,
-    beard: 0,
-    hair: 'fringe',
-    hairColor: 0x1c1717,
-  },
-  iris: 0x4a2c1a,
-  outfit: { jacket: 0x474c55, lapel: 0x40454e, shirt: 0xe4e6ea, trousers: 0x25272c, shoes: 0x15120f },
-  build: 0.98,
+export type Look = {
+  name: PersonName
+  iris: number
+  hair: number
+  /** How strongly hair shines. */
+  gloss: number
+  jacket: number
+  trousers: number
+  shirt: number
+  buttons: number
+  /** Metres the hips slide forward in the longest reach. */
+  slide?: number
 }
 
-export const GUKESH: Person = {
-  face: {
-    skin: 0xa8754f,
-    lips: 0x8f5140,
-    width: 0.96,
-    jaw: 0.94,
-    cheek: 1.02,
-    noseWidth: 1.06,
-    noseLength: 1.04,
-    brow: 1.25,
-    eyeHeight: 0.62,
-    eyeSlant: 0.02,
-    beard: 0.36,
-    hair: 'swept',
-    hairColor: 0x15100e,
-  },
-  iris: 0x3c2212,
-  outfit: { jacket: 0x24478f, lapel: 0x213f7f, shirt: 0xeef0f4, trousers: 0x1c2130, shoes: 0x14110f },
-  build: 0.96,
-}
-
-export const ARBITERS: Person[] = [
-  {
-    face: {
-      skin: 0xc69070, lips: 0x9c5c50, width: 1, jaw: 1.04, cheek: 1.05, noseWidth: 1.1, noseLength: 1.08, brow: 1,
-      eyeHeight: 0.5, eyeSlant: 0, beard: 0.3, hair: 'cropped', hairColor: 0x4a4440,
-    },
-    iris: 0x33251a,
-    outfit: { jacket: 0x22252d, lapel: 0x1b1d23, shirt: 0xdfe3ea, trousers: 0x1e2026, shoes: 0x121110 },
-    build: 1.03,
-  },
-  {
-    face: {
-      skin: 0xd8a583, lips: 0xb0645a, width: 0.94, jaw: 0.9, cheek: 1.02, noseWidth: 0.92, noseLength: 0.94, brow: 0.7,
-      eyeHeight: 0.58, eyeSlant: 0.04, beard: 0, hair: 'long', hairColor: 0x2a1a14,
-    },
-    iris: 0x3a2a1c,
-    outfit: { jacket: 0x2b2a3a, lapel: 0x232230, shirt: 0xe8e4de, trousers: 0x23222c, shoes: 0x141210 },
-    build: 0.9,
-  },
+export const DING: Look = { name: 'ding', iris: 0x453429, hair: 0x1f1916, gloss: 0.6, jacket: 0x33363c, trousers: 0x2d3035, shirt: 0xe9eaec, buttons: 0x191a1c, slide: 0.032 }
+export const GUKESH: Look = { name: 'gukesh', iris: 0x3d2c22, hair: 0x1c1613, gloss: 0.4, jacket: 0x22365f, trousers: 0x20232b, shirt: 0xeceef2, buttons: 0x14171f, slide: -0.002 }
+export const ARBITERS: Look[] = [
+  { name: 'arbiter1', iris: 0x4a4238, hair: 0x6a645f, gloss: 0.6, jacket: 0x23262d, trousers: 0x202329, shirt: 0xdfe4ec, buttons: 0x121316 },
+  { name: 'arbiter2', iris: 0x46301f, hair: 0x2c1b13, gloss: 0.9, jacket: 0x2d2a3b, trousers: 0x23222c, shirt: 0xeae6df, buttons: 0x17151f },
 ]

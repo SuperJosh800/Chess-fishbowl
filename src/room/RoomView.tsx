@@ -6,15 +6,31 @@ import { listen, VIEWS } from './input'
 import { AboutPanel, MovesPanel } from './Panels'
 import { PIECES } from './positions'
 import { LAST_INDEX, type Promotion } from './show'
-import { Stage, type StageState } from './stage'
+import { createStage, versionFromAddress, VERSIONS, type Stage, type StageState, type Version } from './version'
 import './room.css'
 
-type Phase = { name: 'loading'; share: number; label: string } | { name: 'ready' } | { name: 'failed' }
+type Phase = { name: 'loading'; share: number; label: string } | { name: 'ready' } | { name: 'failed' } | { name: 'missing' }
 
 /** The 3D recreation of the game, filling the window. */
 export default function RoomView({ onExit }: { onExit: () => void }) {
+  const [version, setVersion] = useState(versionFromAddress)
+  // The address holds the move and the view, so the other version opens at the same spot.
+  function choose(next: Version) {
+    const params = new URLSearchParams(location.search)
+    if (next === 'code') params.set('version', next)
+    else params.delete('version')
+    history.replaceState(null, '', `${location.pathname}?${params}`)
+    setVersion(next)
+  }
+  return <Room key={version} version={version} onVersion={choose} onExit={onExit} />
+}
+
+type Leaving = { version: Version; onVersion: (next: Version) => void; onExit: () => void }
+
+function Room({ version, onVersion, onExit }: Leaving) {
   const holder = useRef<HTMLDivElement>(null)
   const [stage, setStage] = useState<Stage | null>(null)
+  const [attempt, setAttempt] = useState(0)
   const [phase, setPhase] = useState<Phase>({ name: 'loading', share: 0, label: 'Lighting the room' })
 
   useEffect(() => {
@@ -22,40 +38,52 @@ export default function RoomView({ onExit }: { onExit: () => void }) {
     const canvas = document.createElement('canvas')
     box.append(canvas)
     const still = matchMedia('(prefers-reduced-motion: reduce)')
-    let next: Stage
-    try {
-      next = new Stage(canvas, still.matches)
-    } catch {
-      setPhase({ name: 'failed' })
-      return () => canvas.remove()
-    }
-    const calm = () => next.setCalm(still.matches)
-    still.addEventListener('change', calm)
-    const sizes = new ResizeObserver(() => next.resize())
+    let next: Stage | null = null
     let open = true
-    void next.build((share, label) => setPhase({ name: 'loading', share, label })).then((ready) => {
+    const calm = () => next?.setCalm(still.matches)
+    const sizes = new ResizeObserver(() => next?.resize())
+    async function load() {
+      let made: Stage
+      try {
+        made = await createStage(version, canvas, still.matches)
+      } catch (error) {
+        // Without WebGL there is nothing to retry; anything else is a file that did not arrive.
+        const drawable = document.createElement('canvas').getContext('webgl2')
+        drawable?.getExtension('WEBGL_lose_context')?.loseContext()
+        console.error(error)
+        if (open) setPhase(drawable ? { name: 'missing' } : { name: 'failed' })
+        return
+      }
+      if (!open) return made.dispose()
+      next = made
+      still.addEventListener('change', calm)
+      const ready = await made.build((share, label) => open && setPhase({ name: 'loading', share, label }))
       if (!ready || !open) return
       sizes.observe(box)
       // /?room=1&ply=109&cam=board opens right there.
       const params = new URLSearchParams(location.search)
       const ply = Number(params.get('ply'))
-      if (ply > 0) next.show.jump(Math.min(LAST_INDEX, Math.round(ply)), true)
+      if (ply > 0) made.show.jump(Math.min(LAST_INDEX, Math.round(ply)), true)
       const cam = VIEWS.find((v) => v.id === params.get('cam'))
-      if (cam && cam.name !== 'room') next.go(cam.name)
-      if (cam) next.cameras.settle()
-      setStage(next)
+      if (cam && cam.name !== 'room') made.go(cam.name)
+      if (cam) made.cameras.settle()
+      setStage(made)
       setPhase({ name: 'ready' })
-      if (import.meta.env.DEV) Object.assign(window, { __room: next })
-      if (!(import.meta.env.DEV && params.has('still'))) next.start()
+      if (import.meta.env.DEV) Object.assign(window, { __room: made })
+      if (!(import.meta.env.DEV && params.has('still'))) made.start()
+    }
+    load().catch((error) => {
+      console.error(error)
+      if (open) setPhase({ name: 'missing' })
     })
     return () => {
       open = false
       still.removeEventListener('change', calm)
       sizes.disconnect()
-      next.dispose()
+      next?.dispose()
       canvas.remove()
     }
-  }, [])
+  }, [version, attempt])
 
   return (
     <div className="room">
@@ -79,12 +107,33 @@ export default function RoomView({ onExit }: { onExit: () => void }) {
           </button>
         </div>
       )}
-      {stage && phase.name === 'ready' && <Controls stage={stage} surface={holder.current!} onExit={onExit} />}
+      {phase.name === 'missing' && (
+        <div className="room-cover" role="alert">
+          <h1>The room did not load</h1>
+          <p>Some of its files could not be fetched. This is usually a brief connection problem, so another try may be all it takes.</p>
+          <div className="room-choices">
+            <button
+              className="room-text strong"
+              autoFocus
+              onClick={() => {
+                setPhase({ name: 'loading', share: 0, label: 'Trying again' })
+                setAttempt(attempt + 1)
+              }}
+            >
+              Try again
+            </button>
+            <button className="room-text" onClick={onExit}>
+              Back to Fishbowl
+            </button>
+          </div>
+        </div>
+      )}
+      {stage && phase.name === 'ready' && <Controls stage={stage} surface={holder.current!} version={version} onVersion={onVersion} onExit={onExit} />}
     </div>
   )
 }
 
-function Controls({ stage, surface, onExit }: { stage: Stage; surface: HTMLElement; onExit: () => void }) {
+function Controls({ stage, surface, version, onVersion, onExit }: Leaving & { stage: Stage; surface: HTMLElement }) {
   const state = useSyncExternalStore(stage.subscribe, stage.getState)
   const [panel, setPanel] = useState<'moves' | 'about' | null>(null)
   const [captionShut, setCaptionShut] = useState('')
@@ -129,12 +178,19 @@ function Controls({ stage, surface, onExit }: { stage: Stage; surface: HTMLEleme
   return (
     <>
       <div className="room-top">
-        <button className="room-text" onClick={onExit}>
+        <button className="room-text" aria-label="Back" onClick={onExit}>
           ← <span className="wide">Back</span>
         </button>
         <div className="room-views" ref={views} role="group" aria-label="Ways to look">
           {VIEWS.map((v) => (
             <button key={v.name} className={view === v.name ? 'on' : ''} aria-pressed={view === v.name} title={v.title} onClick={() => stage.go(v.name)}>
+              {v.label}
+            </button>
+          ))}
+        </div>
+        <div className="room-versions" role="group" aria-label="Version of the room">
+          {VERSIONS.map((v) => (
+            <button key={v.id} className={version === v.id ? 'on' : ''} aria-pressed={version === v.id} title={v.title} onClick={() => version !== v.id && onVersion(v.id)}>
               {v.label}
             </button>
           ))}

@@ -31,3 +31,4 @@ public/stockfish
 
 # Local server database
 data/
+__pycache__

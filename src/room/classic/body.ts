@@ -3,7 +3,7 @@
 // Origin at the hips, +z forward, +y up, +x the person's own left.
 
 import { axis, box, carve, ellipsoid, intersect, limb, outline, rounded, sculpt, sphere, union, type P3, type Sdf, type SculptPart } from './sdf'
-import { clamp, lerp, step } from './math'
+import { clamp, lerp, step } from '../math'
 import type { Person } from './people'
 import { Color } from 'three'
 

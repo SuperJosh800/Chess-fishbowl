@@ -3,7 +3,7 @@
 
 import { BufferAttribute, BufferGeometry, Color } from 'three'
 import { axis, carve, ellipsoid, intersect, limb, sculpt, sphere, union, type P3, type SculptPart } from './sdf'
-import { clamp, lerp, smooth, step } from './math'
+import { clamp, lerp, smooth, step } from '../math'
 
 /** How far the corners of the mouth rise, per centimetre squared from the middle. */
 const MOUTH_LIFT = 0.055

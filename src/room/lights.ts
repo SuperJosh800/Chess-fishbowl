@@ -1,102 +1,94 @@
-// Light for the glass room: a soft surround worked out from a model of the room itself, one lamp that
-// casts shadows, and a cool fill. Moments can dim it.
+// Light for the glass room. Most of it is the room itself: a probe taken at the table once everything is
+// built. One lamp among the ceiling panels adds direction and casts the shadows. Moments can dim it all.
 
-import {
-  BackSide,
-  BoxGeometry,
-  Color,
-  DirectionalLight,
-  FrontSide,
-  Group,
-  HemisphereLight,
-  Mesh,
-  MeshBasicMaterial,
-  PMREMGenerator,
-  Scene,
-  type Texture,
-  type WebGLRenderer,
-} from 'three'
+import { DirectionalLight, Group, PerspectiveCamera, PMREMGenerator, WebGLRenderTarget, type Scene, type WebGLRenderer } from 'three'
 import { BOARD } from './layout'
+import { keyOnBoard } from './wood'
 
-/** What polished surfaces and faces see around them: dark walls, a bright ceiling, a dim hall. */
-export function surroundings(renderer: WebGLRenderer): Texture {
-  const scene = new Scene()
-  const box = new BoxGeometry(1, 1, 1)
-  const used: MeshBasicMaterial[] = []
-  const add = (color: number, level: number, size: [number, number, number], at: [number, number, number], inside = false) => {
-    const material = new MeshBasicMaterial({ color: new Color(color).multiplyScalar(level), side: inside ? BackSide : FrontSide })
-    used.push(material)
-    const mesh = new Mesh(box, material)
-    mesh.scale.set(...size)
-    mesh.position.set(...at)
-    scene.add(mesh)
-  }
-  add(0x2b3550, 0.4, [7.3, 2.9, 5.6], [0, 0.55, -0.5], true)
-  add(0x2a2622, 0.8, [7, 0.05, 5.4], [0, -0.85, -0.5])
-  for (const x of [-2.2, 0, 2.2]) for (const z of [-2, 0.4]) add(0xfff1dc, 3.4, [1.5, 0.05, 1.3], [x, 1.94, z])
-  add(0x0a0c14, 1, [7, 2.6, 0.05], [0, 0.5, 2.2])
-  // A strip of brighter backdrop gives dark pieces an edge to catch.
-  add(0x9db4e8, 0.9, [4.2, 0.7, 0.05], [0, 0.85, -3.2])
+/** Where the lamp hangs, and its brightness and colour. The baked light uses the same numbers. */
+export const KEY = { position: [-0.35, 2.78, -1.5] as const, color: 0xffeedd, power: 3.6 }
+
+/** What polished surfaces and faces see around them, taken a little above the board. */
+export function probe(renderer: WebGLRenderer, scene: Scene): WebGLRenderTarget {
   const generator = new PMREMGenerator(renderer)
-  const texture = generator.fromScene(scene, 0.02, 0.1, 20).texture
+  const target = generator.fromScene(scene, 0, 0.05, 30, { size: 512, position: new Group().position.set(0, BOARD.top + 0.13, 0) })
   generator.dispose()
-  box.dispose()
-  used.forEach((m) => m.dispose())
-  return texture
+  return target
 }
 
 export class Lights {
   readonly group = new Group()
-  readonly key = new DirectionalLight(0xfff0dc, 2.5)
-  private readonly fill = new DirectionalLight(0x9fb8ff, 0.5)
-  private readonly sky = new HemisphereLight(0xfff4e6, 0xb09a88, 0.95)
-  private near = false
+  readonly key = new DirectionalLight(KEY.color, KEY.power)
+  private span = 0
+  private readonly nothing = new WebGLRenderTarget(1, 1)
+  private readonly nowhere = new PerspectiveCamera(1, 1, 0.01, 0.02)
 
   constructor(shadowSize: number) {
     this.key.castShadow = true
     // Shadows come from the simple stand-in meshes on layer 1; the detailed ones only receive them.
     this.key.shadow.camera.layers.enable(1)
     this.key.shadow.mapSize.set(shadowSize, shadowSize)
-    this.key.shadow.bias = -0.00004
-    this.key.shadow.normalBias = 0.0016
-    this.key.position.set(-0.85, 2.7, 1.05)
+    this.key.position.set(...KEY.position)
     this.key.target.position.set(0, BOARD.top, 0)
-    this.fill.position.set(1.6, 1.7, -2.4)
-    this.fill.target.position.set(0, 0.95, 0)
-    this.group.add(this.key, this.key.target, this.fill, this.fill.target, this.sky)
-    this.near = true
+    // Seen by every pass, the board's reflection included.
+    this.key.layers.enable(3)
+    this.group.add(this.key, this.key.target)
+    this.nowhere.position.set(0, 60, 0)
+    this.nowhere.lookAt(0, 90, 1)
+    this.nowhere.layers.enable(1)
+    this.nowhere.updateMatrixWorld()
     this.frame(false)
   }
 
-  /** Fits the shadow to the table for close views, or to the whole playing area. */
+  /** Fits the shadow to the board for close views, or to the whole table and its players. */
   frame(close: boolean) {
-    if (close === this.near) return
-    this.near = close
-    const c = this.key.shadow.camera
-    const half = close ? 0.62 : 1.42
+    const half = close ? 0.52 : 1.3
+    if (half === this.span) return
+    this.span = half
+    const s = this.key.shadow
+    const c = s.camera
     c.left = c.bottom = -half
     c.right = c.top = half
-    c.near = 0.3
-    c.far = 3.6
+    c.near = 0.5
+    c.far = 4
     c.updateProjectionMatrix()
-    this.key.shadow.radius = close ? 2.6 : 1.6
+    // A lamp about 25 cm wide.
+    s.radius = ((close ? 0.0035 : 0.0055) / (half * 2)) * s.mapSize.x
+    s.bias = close ? -0.00012 : -0.0003
+    s.normalBias = close ? 0.0009 : 0.002
   }
 
   level(v: number) {
-    this.key.intensity = 2.5 * (0.35 + 0.65 * v)
-    this.fill.intensity = 0.5 * (0.5 + 0.5 * v)
-    this.sky.intensity = 0.95 * (0.3 + 0.7 * v)
+    const power = KEY.power * (0.25 + 0.75 * v)
+    this.key.intensity = power
+    const c = this.key.color
+    const down = this.key.position.clone().sub(this.key.target.position).normalize().y
+    keyOnBoard.value.set(c.r, c.g, c.b).multiplyScalar((power * down) / Math.PI)
+  }
+
+  /**
+   * Draws the shadows. three asks the camera of the next picture which things may cast them, and no picture
+   * shows the stand-ins; so this looks at an empty corner with a camera that would.
+   */
+  cast(renderer: WebGLRenderer, scene: Scene) {
+    renderer.shadowMap.needsUpdate = true
+    const before = renderer.getRenderTarget()
+    renderer.setRenderTarget(this.nothing)
+    renderer.render(scene, this.nowhere)
+    renderer.setRenderTarget(before)
   }
 
   setShadowSize(size: number) {
-    if (this.key.shadow.mapSize.x === size) return
-    this.key.shadow.mapSize.set(size, size)
-    this.key.shadow.map?.dispose()
-    this.key.shadow.map = null
+    const s = this.key.shadow
+    if (s.mapSize.x === size) return
+    s.mapSize.set(size, size)
+    s.map?.dispose()
+    s.map = null
+    this.span = 0
   }
 
   dispose() {
     this.key.dispose()
-    this.fill.dispose()
+    this.nothing.dispose()
   }
 }

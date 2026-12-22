@@ -2,7 +2,6 @@
 
 import {
   BoxGeometry,
-  BufferAttribute,
   Color,
   Group,
   InstancedMesh,
@@ -16,6 +15,7 @@ import {
   type Material,
 } from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import type { Assets } from './assets'
 import { HALL, ROOM } from './layout'
 import { hallMaterial } from './materials'
 import { random } from './math'
@@ -52,33 +52,22 @@ function armchairGeometry() {
   return sculpt([{ shape, grid: [axis(-0.55, 0.55, 0.09), axis(0.04, 0.98, 0.09), axis(-0.5, 0.52, 0.09)], color: [1, 1, 1], crease: 0.09 }])
 }
 
-function chairGeometry() {
-  const b = (w: number, h: number, d: number, x: number, y: number, z: number) => new BoxGeometry(w, h, d).translate(x, y, z)
-  const g = mergeGeometries([
-    b(0.44, 0.07, 0.42, 0, 0.44, 0),
-    b(0.42, 0.42, 0.05, 0, 0.74, 0.2),
-    ...[-1, 1].flatMap((s) => [b(0.03, 0.42, 0.03, s * 0.19, 0.2, -0.18), b(0.03, 0.42, 0.03, s * 0.19, 0.2, 0.18)]),
-  ])
-  g.setAttribute('color', new BufferAttribute(new Float32Array(g.getAttribute('position').count * 3).fill(1), 3))
-  return g
-}
-
 export class Hall {
   readonly group = new Group()
   private readonly owned: { dispose(): void }[] = []
   private readonly materials: ReturnType<typeof hallMaterial>[] = []
   private readonly crowd: InstancedMesh
 
-  constructor(screens: Screen) {
+  constructor(assets: Assets, screens: Screen) {
     const { halfWidth, end, floor, height } = HALL
     const top = floor + height
     const start = ROOM.glass + 0.35
     const depth = end - start
     const middle = (end + start) / 2
 
-    this.add(new PlaneGeometry(halfWidth * 2, depth).rotateX(-Math.PI / 2), this.dark(0x3b2f3a), [0, floor, middle])
-    this.add(new PlaneGeometry(halfWidth * 2, depth).rotateX(Math.PI / 2), this.dark(0x20222c), [0, top, middle])
-    this.add(new BoxGeometry(ROOM.halfWidth * 2 + 0.1, -floor, 0.02), this.dark(0x23262f), [0, floor / 2, start])
+    this.add(new PlaneGeometry(halfWidth * 2, depth).rotateX(-Math.PI / 2), this.dark(0x3a3230), [0, floor, middle])
+    this.add(new PlaneGeometry(halfWidth * 2, depth).rotateX(Math.PI / 2), this.dark(0x1c1b1c), [0, top, middle])
+    this.add(new BoxGeometry(ROOM.halfWidth * 2 + 0.1, -floor, 0.02), this.dark(0x24221f), [0, floor / 2, start])
 
     // Drapes: long folds down every wall.
     const drape = (width: number) => {
@@ -88,14 +77,14 @@ export class Hall {
       g.computeVertexNormals()
       return g
     }
-    const velvet = this.dark(0x33283a)
+    const velvet = this.dark(0x3b2426)
     const y = floor + height / 2
     this.add(drape(depth).rotateY(Math.PI / 2), velvet, [-halfWidth, y, middle])
     this.add(drape(depth).rotateY(-Math.PI / 2), velvet, [halfWidth, y, middle])
     this.add(drape(halfWidth * 2).rotateY(Math.PI), velvet, [0, y, end])
     const side = halfWidth - ROOM.halfWidth
     for (const s of [-1, 1]) this.add(drape(side), velvet, [s * (ROOM.halfWidth + side / 2), y, ROOM.glass + 0.12])
-    this.add(new BoxGeometry(ROOM.halfWidth * 2 + 0.1, top - ROOM.height, 0.3), this.dark(0x1b1d26), [0, (top + ROOM.height) / 2, ROOM.glass + 0.1])
+    this.add(new BoxGeometry(ROOM.halfWidth * 2 + 0.1, top - ROOM.height, 0.3), this.dark(0x17161a), [0, (top + ROOM.height) / 2, ROOM.glass + 0.1])
 
     // Small lights: a few in the ceiling, and along the aisle.
     const dots: BufferGeometry[] = []
@@ -109,8 +98,8 @@ export class Hall {
     const chairs: Vector3[] = []
     for (const z of [5.1, 6.5]) for (let i = 0; i < 6; i++) for (const s of [-1, 1]) armchairs.push(new Vector3(s * (1.15 + i * 1.12), floor, z))
     for (let row = 0; row < 15; row++) for (let i = 0; i < 13; i++) for (const s of [-1, 1]) chairs.push(new Vector3(s * (1.05 + i * 0.57), floor, 8.2 + row * 0.78))
-    this.seats(armchairGeometry(), armchairs, 0x6e4430)
-    this.seats(chairGeometry(), chairs, 0x554a52)
+    this.seats(armchairGeometry(), armchairs, 0x5c4133)
+    this.seats(assets.geometry('things.glb', 'hallchair_cloth').clone(), chairs, 0x5b4a45)
 
     const people: Matrix4[] = []
     const colors: Color[] = []

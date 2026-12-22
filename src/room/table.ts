@@ -2,167 +2,68 @@
 
 import {
   BoxGeometry,
-  CylinderGeometry,
   DoubleSide,
   Group,
-  LatheGeometry,
   Mesh,
-  MeshBasicMaterial,
   MeshStandardMaterial,
   PlaneGeometry,
-  Vector2,
   type BufferGeometry,
+  type Texture,
   type Material,
 } from 'three'
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import type { Assets } from './assets'
 import { clothGeometry, flagTexture, type Country } from './flags'
-import { assemble, block, painted, part, rod, slab } from './kit'
-import { BOARD, CLOCK, SQUARE, TABLE } from './layout'
-import { boardMaterial, woodMaterial } from './materials'
+import { painted, slab } from './kit'
+import { BOARD, CLOCK, TABLE } from './layout'
+import { patched } from './shading'
+import { standing, type Things } from './things'
+import { boardMaterial, ROOMY } from './wood'
 
 /** Where Gukesh's glass stands when nobody is holding it: x, z. */
-export const GLASS_AT = { w: [-0.29, -0.345], b: [0.29, 0.345] } as const
+export const GLASS_AT = { w: [-0.225, -0.425], b: [0.225, 0.425] } as const
 
 const paper = '#f7f3e8'
 
 export class Table {
   readonly group = new Group()
-  readonly glasses: Record<'w' | 'b', Mesh>
-  private readonly rocker: Mesh
+  readonly glasses: Record<'w' | 'b', Group>
+  private readonly rocker: Group
   private readonly sheet = painted(512, 724, () => {})
   private readonly owned: { dispose(): void }[] = [this.sheet.texture]
 
-  constructor(shared: Material) {
-    const wood = woodMaterial(0x8a5236, 0x54301f, { rings: 34, roughness: 0.34 })
-    const accent = woodMaterial(0xc79055, 0x9d6a38, { rings: 60, roughness: 0.36 })
-    this.add(slab(TABLE.width, TABLE.depth, TABLE.thickness, 0.035, 0.006), wood, [0, TABLE.top, 0])
+  constructor(assets: Assets, things: Things) {
+    const top = TABLE.top
+    this.place(things.make('table'), 0, top, 0)
+    this.add(slab(BOARD.size, BOARD.size, BOARD.thickness, 0.004, 0.0018), boardMaterial(assets), [0, BOARD.top, 0])
 
-    // Legs taper towards the floor; aprons run between them, set back from the players' knees.
-    const frame: BufferGeometry[] = []
-    for (const x of [-1, 1])
-      for (const z of [-1, 1]) {
-        const leg = new CylinderGeometry(0.04, 0.022, TABLE.top - TABLE.thickness, 4, 6)
-        leg.rotateY(Math.PI / 4)
-        const p = leg.getAttribute('position')
-        for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) + x * 0.022 * Math.sin(((p.getY(i) + 0.35) / 0.7) * Math.PI))
-        leg.translate(x * (TABLE.width / 2 - 0.062), (TABLE.top - TABLE.thickness) / 2, z * (TABLE.depth / 2 - 0.066))
-        leg.computeVertexNormals()
-        frame.push(leg.toNonIndexed())
-      }
-    const under = TABLE.top - TABLE.thickness
-    const [ax, az] = [TABLE.width / 2 - 0.062, TABLE.depth / 2 - 0.066]
-    for (const s of [-1, 1]) {
-      frame.push(block(ax * 2, 0.05, 0.02).translate(0, under - 0.025, s * az).toNonIndexed())
-      frame.push(block(0.02, 0.03, az * 2).translate(s * ax, under - 0.015, 0).toNonIndexed())
-    }
-    this.add(mergeGeometries(frame), wood)
-
-    // A line of paler wood let into the top, and a border around the board.
-    const inlay: BufferGeometry[] = []
-    const line = (w: number, d: number, x: number, z: number) => inlay.push(block(w, 0.0006, d).translate(x, TABLE.top + 0.0001, z))
-    for (const s of [-1, 1]) {
-      line(TABLE.width - 0.063, 0.006, 0, s * (TABLE.depth / 2 - 0.035))
-      line(0.006, TABLE.depth - 0.076, s * (TABLE.width / 2 - 0.035), 0)
-    }
-    this.add(mergeGeometries(inlay), accent, [0, 0, 0], false)
-
-    // The board, with letters and numbers on its frame.
-    const board = this.add(slab(BOARD.size, BOARD.size, BOARD.thickness, 0.004, 0.0018), boardMaterial(SQUARE, BOARD.play / 2), [0, BOARD.top, 0])
-    board.castShadow = true
-    const names = painted(2048, 2048, (c) => {
-      c.fillStyle = '#d9b479'
-      c.textAlign = 'center'
-      c.textBaseline = 'middle'
-      c.font = '600 52px Georgia, "Times New Roman", serif'
-      const at = (m: number) => (m / BOARD.size + 0.5) * 2048
-      // The texture's right is +x and its bottom is +z.
-      for (let i = 0; i < 8; i++) {
-        const along = (i - 3.5) * SQUARE
-        for (const s of [-1, 1]) {
-          c.save()
-          c.translate(at(s * 0.2135), at(along))
-          c.rotate(s < 0 ? Math.PI / 2 : -Math.PI / 2)
-          c.fillText('abcdefgh'[i], 0, 0)
-          c.restore()
-          c.save()
-          c.translate(at(along), at(s * 0.2135))
-          c.rotate(s < 0 ? Math.PI : 0)
-          c.fillText(String(i + 1), 0, 0)
-          c.restore()
-        }
-      }
-    }).texture
-    const letters = new MeshStandardMaterial({ map: names, transparent: true, roughness: 0.4, depthWrite: false })
-    const lettering = this.add(new PlaneGeometry(BOARD.size, BOARD.size).rotateX(-Math.PI / 2), letters, [0, BOARD.top + 0.00012, 0], false)
-    lettering.renderOrder = 1
-    this.owned.push(names)
-
-    // The clock: a low wedge with two dashed displays and a rocker.
-    const clock: BufferGeometry[] = [
-      part(slab(0.205, 0.092, 0.034, 0.014, 0.004), 0x23262b, 0.6, [0, 0.036, 0]),
-      part(slab(0.17, 0.05, 0.02, 0.012, 0.004), 0x2c3036, 0.6, [0, 0.052, -0.012]),
-      part(block(0.176, 0.026, 0.003), 0x0c0e10, 0.85, [0, 0.0245, 0.0462], [-0.32, 0, 0]),
-    ]
-    for (let i = 0; i < 5; i++) clock.push(part(rod(0.0038, 0.0038, 0.003, 12), 0x9aa0a8, 0.5, [-0.032 + i * 0.016, 0.0372, 0.036]))
-    this.add(assemble(clock), shared, [CLOCK.x, TABLE.top, CLOCK.z])
-    const face = painted(704, 104, (c) => {
-      c.fillStyle = '#aebba6'
-      c.fillRect(0, 0, 704, 104)
-      c.fillStyle = '#1c211c'
-      c.font = '700 84px ui-monospace, Menlo, Consolas, monospace'
-      c.textAlign = 'center'
-      c.textBaseline = 'middle'
-      for (const x of [170, 534]) c.fillText('-:--', x, 56)
-      c.fillStyle = '#0c0e10'
-      c.fillRect(342, 0, 20, 104)
-    }).texture
+    // The clock: a low wedge with a glass-fronted display and a rocker.
+    this.place(things.make('clock'), CLOCK.x, top, CLOCK.z)
+    this.rocker = this.place(things.make('rocker'), CLOCK.x, top + 0.0462, CLOCK.z - 0.003)
+    const face = clockFace()
     this.owned.push(face)
-    const display = this.add(new PlaneGeometry(0.168, 0.0215), new MeshBasicMaterial({ map: face, color: 0xb9beb4 }), [CLOCK.x, TABLE.top + 0.0249, CLOCK.z + 0.0481], false)
-    display.rotation.x = -0.32
-    this.rocker = this.add(assemble([part(slab(0.14, 0.02, 0.008, 0.008, 0.002), 0xb9bec6, 0.7, [0, 0.004, 0])]), shared, [CLOCK.x, TABLE.top + 0.0555, CLOCK.z - 0.012])
+    const display = this.add(new PlaneGeometry(0.1825, 0.0233), clockGlass(face), [CLOCK.x, top + 0.0236, CLOCK.z + 0.0394], false)
+    display.rotation.x = -Math.atan2(15.5, 28)
 
     // Little flags at the glass side, one by each player.
-    const stands: BufferGeometry[] = []
-    for (const s of [-1, 1]) {
-      stands.push(part(rod(0.022, 0.026, 0.008, 28), 0xb08a4a, 0.85, [s * 0.355, TABLE.top + 0.004, 0.535]))
-      stands.push(part(rod(0.0018, 0.0018, 0.2, 10), 0xc9b27a, 0.85, [s * 0.355, TABLE.top + 0.105, 0.535]))
-      stands.push(part(rod(0.0001, 0.0042, 0.011, 12), 0xc9b27a, 0.85, [s * 0.355, TABLE.top + 0.21, 0.535]))
-    }
-    this.add(assemble(stands), shared)
     const cloth = clothGeometry(0.135, 0.09, 0.22, 2)
     for (const [country, x, turn] of [['china', -0.355, 0.12], ['india', 0.355, Math.PI - 0.12]] as [Country, number, number][]) {
+      this.place(things.make('flagstand'), x, top, 0.535)
       const map = flagTexture(country)
       this.owned.push(map)
-      const flag = this.add(cloth, new MeshStandardMaterial({ map, side: DoubleSide, roughness: 0.85 }), [x, TABLE.top + 0.2, 0.535])
+      const flag = this.add(cloth, new MeshStandardMaterial({ map, side: DoubleSide, roughness: 0.85 }), [x, top + 0.2, 0.535])
       flag.rotation.y = turn
       // Seen from behind the pole the cloth would read backwards; mirror it so the hall sees it right.
       if (turn > 1) mirrorU(flag, cloth)
     }
 
     // Water: a bottle and a glass each.
-    const bottleShape = [[0, 0], [0.031, 0], [0.033, 0.004], [0.033, 0.125], [0.03, 0.142], [0.014, 0.172], [0.0125, 0.19], [0, 0.19]]
-    const clear = new MeshStandardMaterial({ color: 0xdfeef5, transparent: true, opacity: 0.34, roughness: 0.04, metalness: 0, depthWrite: false, envMapIntensity: 2.2 })
-    const bottles: BufferGeometry[] = []
-    const caps: BufferGeometry[] = []
-    for (const [x, z] of [[-0.345, -0.43], [0.345, 0.43]]) {
-      bottles.push(new LatheGeometry(bottleShape.map(([r, y]) => new Vector2(r, y)), 32).translate(x, TABLE.top + 0.0005, z))
-      caps.push(part(rod(0.0145, 0.0145, 0.018, 24), 0x2a5f9e, 0.5, [x, TABLE.top + 0.199, z]))
-      caps.push(part(rod(0.0333, 0.0333, 0.03, 32), 0xbfd6e6, 0.3, [x, TABLE.top + 0.085, z]))
-    }
-    this.add(mergeGeometries(bottles), clear, [0, 0, 0], false).renderOrder = 3
-    this.add(assemble(caps), shared)
-    const tumbler = mergeGeometries([
-      new LatheGeometry([[0, 0], [0.0265, 0], [0.028, 0.002], [0.032, 0.088], [0.0308, 0.088], [0.0268, 0.008], [0, 0.007]].map(([r, y]) => new Vector2(r, y)), 32),
-      new LatheGeometry([[0, 0.0075], [0.0266, 0.0085], [0.0296, 0.056], [0, 0.056]].map(([r, y]) => new Vector2(r, y)), 32),
-    ])
-    const crystal = clear.clone()
-    crystal.opacity = 0.5
-    const glass = (side: 'w' | 'b') => {
-      const mesh = this.add(tumbler, crystal, [GLASS_AT[side][0], TABLE.top + 0.0004, GLASS_AT[side][1]], false)
-      mesh.renderOrder = 3
-      return mesh
-    }
-    this.glasses = { w: glass('w'), b: glass('b') }
+    const bottles = [[-0.262, -0.525, 0.7], [0.262, 0.525, 2.6]]
+    for (const [x, z, turn] of bottles) this.place(things.make('bottle'), x, top, z).rotation.y = turn
+    this.glasses = { w: this.place(things.make('tumbler'), GLASS_AT.w[0], top + 0.0004, GLASS_AT.w[1]), b: this.place(things.make('tumbler'), GLASS_AT.b[0], top + 0.0004, GLASS_AT.b[1]) }
+    // Where the table top gathers shade: see things.ts.
+    const spots = [...bottles.map(([x, z]) => [x, z, 0.031, 0.1]), [-0.355, 0.535, 0.027, 0.02], [0.355, 0.535, 0.027, 0.02]]
+    spots.forEach((s, i) => standing.value[i].fromArray(s))
+    this.shade()
 
     // Scoresheets that fill in as the game goes on, and pens.
     const sheets = new MeshStandardMaterial({ map: this.sheet.texture, roughness: 0.92 })
@@ -172,16 +73,11 @@ export class Table {
       mesh.receiveShadow = true
       mesh.rotation.y = (s < 0 ? -Math.PI / 2 : Math.PI / 2) - 0.22
     }
-    const pens: BufferGeometry[] = []
     // Each pen lies along the outer edge of its sheet, out of the way of the captured pieces.
-    const lean = 0.34
-    for (const s of [-1, 1]) {
-      const at: [number, number, number] = [s * 0.262, TABLE.top + 0.0052, s * -0.5]
-      const tip: [number, number, number] = [at[0] - s * Math.cos(lean) * 0.066, at[1], at[2] + s * Math.sin(lean) * 0.066]
-      pens.push(part(rod(0.0042, 0.0042, 0.12, 14), 0x14181f, 0.8, at, [0, lean, (s * Math.PI) / 2]))
-      pens.push(part(rod(0.0009, 0.0042, 0.012, 14), 0xc9b27a, 0.85, tip, [0, lean, (s * Math.PI) / 2]))
+    for (const side of [-1, 1]) {
+      const pen = this.place(things.make('pen'), side * 0.262, top + 0.0054, side * -0.5)
+      pen.rotation.y = 0.34 + (side > 0 ? Math.PI : 0)
     }
-    this.add(assemble(pens), shared)
     this.write([])
   }
 
@@ -225,9 +121,24 @@ export class Table {
     })
   }
 
+  /** Keeps the shade on the table under the glasses, which get picked up. */
+  shade() {
+    for (const [i, side] of (['w', 'b'] as const).entries()) {
+      const { x, y, z } = this.glasses[side].position
+      const lift = Math.max(0, y - TABLE.top)
+      standing.value[4 + i].set(x, z, lift < 0.08 ? 0.026 : 0, 0.09 + lift * 2)
+    }
+  }
+
   /** The rocker sits down on the side of the player who has just moved. */
   tipClock(amount: number) {
     this.rocker.rotation.z = amount * 0.07
+  }
+
+  private place(group: Group, x: number, y: number, z: number) {
+    group.position.set(x, y, z)
+    this.group.add(group)
+    return group
   }
 
   private add(geometry: BufferGeometry, material: Material, at: [number, number, number] = [0, 0, 0], shadow = true) {
@@ -250,4 +161,64 @@ function mirrorU(mesh: Mesh, source: BufferGeometry) {
   const uv = g.getAttribute('uv')
   for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i))
   mesh.geometry = g
+}
+
+/** Two liquid-crystal displays. Every segment is there; the ones that are off only just show. */
+function clockFace() {
+  return painted(1460, 186, (c) => {
+    c.fillStyle = '#07080a'
+    c.fillRect(0, 0, 1460, 186)
+    const glyphs: Record<string, string> = { '-': 'g', '8': 'abcdefg' }
+    const bar = (x: number, y: number, w: number, h: number, upright: boolean) => {
+      c.beginPath()
+      const t = (upright ? w : h) / 2
+      if (upright) [[x, y + t], [x + t, y], [x + w, y + t], [x + w, y + h - t], [x + t, y + h], [x, y + h - t]].forEach(([a, b]) => c.lineTo(a, b))
+      else [[x + t, y], [x + w - t, y], [x + w, y + t], [x + w - t, y + h], [x + t, y + h], [x, y + t]].forEach(([a, b]) => c.lineTo(a, b))
+      c.fill()
+    }
+    const digit = (x: number, y: number, on: string) => {
+      const [w, h, t] = [56, 104, 13]
+      const lit = glyphs[on] ?? ''
+      const at: Record<string, [number, number, number, number, boolean]> = {
+        a: [x + 5, y, w - 10, t, false],
+        g: [x + 5, y + h / 2 - t / 2, w - 10, t, false],
+        d: [x + 5, y + h - t, w - 10, t, false],
+        f: [x, y + 5, t, h / 2 - 7, true],
+        b: [x + w - t, y + 5, t, h / 2 - 7, true],
+        e: [x, y + h / 2 + 2, t, h / 2 - 7, true],
+        c: [x + w - t, y + h / 2 + 2, t, h / 2 - 7, true],
+      }
+      for (const [k, box] of Object.entries(at)) {
+        c.fillStyle = lit.includes(k) ? '#171d18' : 'rgba(40,52,40,0.10)'
+        bar(...box)
+      }
+    }
+    for (const x of [58, 792]) {
+      const g = c.createLinearGradient(0, 22, 0, 164)
+      g.addColorStop(0, '#93a08b')
+      g.addColorStop(1, '#a9b5a0')
+      c.fillStyle = g
+      c.beginPath()
+      c.roundRect(x, 20, 610, 146, 10)
+      c.fill()
+      c.setTransform(1, 0, -0.08, 1, 8, 0)
+      digit(x + 120, 41, '-')
+      c.fillStyle = '#171d18'
+      for (const y of [72, 104]) c.fillRect(x + 206, y, 13, 13)
+      digit(x + 248, 41, '-')
+      digit(x + 324, 41, '-')
+      c.fillStyle = 'rgba(40,52,40,0.10)'
+      for (const y of [72, 104]) c.fillRect(x + 410, y, 13, 13)
+      digit(x + 450, 41, '')
+      c.setTransform(1, 0, 0, 1, 0, 0)
+    }
+  }).texture
+}
+
+/** The displays sit under a pane that catches the ceiling. */
+function clockGlass(map: Texture) {
+  return patched(
+    { map, roughness: 0.75, specularIntensity: 0.2, clearcoat: 1, clearcoatRoughness: 0.05 },
+    { key: 'clock', head: ROOMY, surround: 'return textureLod(envMap, envMapRotation * towards(from, to), roughnessToMip(roughness)).rgb * envMapIntensity;' },
+  )
 }

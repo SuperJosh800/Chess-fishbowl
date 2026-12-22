@@ -2,7 +2,7 @@ import { useMemo, type ReactNode } from 'react'
 import { formatScore, whiteWinChance } from '../lib/review'
 import { EVALS, LAST_PLY, MOMENTS, moveLabel, SANS } from './game'
 import { LAST_INDEX, SPEEDS } from './show'
-import type { Stage, StageState } from './stage'
+import type { Stage, StageState } from './version'
 
 const ICONS = {
   start: 'M6 5v14M19 5 9 12l10 7z',

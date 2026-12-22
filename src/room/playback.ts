@@ -19,6 +19,9 @@ export type HandCue = {
   closed: number
   piece: PieceId
   held: boolean
+  /** Where the piece stood and where it goes: the same objects for as long as one piece is moved. */
+  from: PiecePose
+  to: PiecePose
 }
 
 type Trip = { carry: Carry; from: PiecePose; to: PiecePose; start: number; approach: number; travel: number; lift: number; away: PieceId | null }
@@ -177,7 +180,7 @@ export class Playback {
     const t3 = t2 + GRIP
     const t4 = t3 + trip.travel
     const t5 = t4 + RELEASE
-    const cue: HandCue = { side, point: above(from, HOVER), weight: 1, closed: 0, piece: carry.piece, held: false }
+    const cue: HandCue = { side, point: above(from, HOVER), weight: 1, closed: 0, piece: carry.piece, held: false, from, to }
     let pose = from
     if (local < t1) {
       const t = smooth(local / t1)

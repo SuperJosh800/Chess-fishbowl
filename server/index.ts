@@ -193,6 +193,8 @@ const TYPES: Record<string, string> = {
   '.json': 'application/json',
   '.png': 'image/png',
   '.zip': 'application/zip',
+  '.webp': 'image/webp',
+  '.glb': 'model/gltf-binary',
 }
 
 async function serveStatic(res: ServerResponse, pathname: string) {
@@ -202,11 +204,16 @@ async function serveStatic(res: ServerResponse, pathname: string) {
   try {
     body = await readFile(file)
   } catch {
+    // A missing model or picture is an error, not a page.
+    if (safe.startsWith('/room/')) {
+      res.writeHead(404, { 'cache-control': 'no-store' })
+      return res.end()
+    }
     file = join(STATIC_DIR, 'index.html')
     body = await readFile(file)
   }
-  // Vite puts a content hash in asset names, so those can be cached forever.
-  const cache = safe.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache'
+  // Vite puts a content hash in asset names, and the 3D room asks for its files by hash, so those can be cached forever.
+  const cache = safe.startsWith('/assets/') || safe.startsWith('/room/') ? 'public, max-age=31536000, immutable' : 'no-cache'
   res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': cache })
   res.end(body)
 }

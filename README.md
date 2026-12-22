@@ -15,7 +15,7 @@ Press **3D game** to step inside the glass room where Gukesh beat Ding in the la
 - **Play from here** takes over either side at any position, against Stockfish.
 - Links open at an exact spot: `/?room=1&ply=109&cam=board`. `cam` is `room`, `board`, `ding`, `gukesh`, `hall`, `above` or `ride`.
 
-Everything is drawn in code with three.js, which only loads when you open it. The figures are stylised, and the *About* panel says what was reported and what we made up. The layout is in [docs/3d-room-plan.md](docs/3d-room-plan.md).
+It is drawn with three.js, and its files (about 4.5 MB, all [made for this project](docs/room-credits.md)) only load when you open it. The figures are stylised, and the *About* panel says what was reported and what we made up. The layout is in [docs/3d-room-plan.md](docs/3d-room-plan.md).
 
 ## Running it
 
